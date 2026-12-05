@@ -1435,6 +1435,33 @@ class TestSubscriptionSurfaces(unittest.TestCase):
         for binary, stdin in calls:
             self.assertEqual(stdin, subprocess.DEVNULL, binary)
 
+    # --- claude -p -----------------------------------------------------------
+
+    def _claude(self, stdout, returncode=0):
+        from unittest import mock
+        with mock.patch.object(dispatch_mod.shutil, "which", return_value="/x"), \
+             mock.patch.object(dispatch_mod.subprocess, "run",
+                               return_value=self._proc(stdout, returncode)):
+            return dispatch_mod.ClaudeCliDispatcher()._one(
+                Work("c", "i", "p", "cli-haiku-4.5"), "p")
+
+    def test_claude_spend_is_read_before_a_failed_exit_returns(self):
+        """A non-zero exit returned before the envelope was read, so the
+        dispatch's reported spend never reached the run record (invariant 6)."""
+        import json
+        ret = self._claude(json.dumps({"total_cost_usd": 0.05, "result": "",
+                                       "usage": {"input_tokens": 22_800}}), 1)
+        self.assertTrue(ret.transport_error)
+        self.assertAlmostEqual(ret.cost_usd, 0.05)
+        self.assertEqual(ret.tokens_in, 22_800)
+
+    def test_a_claude_reply_that_is_not_an_object_does_not_raise(self):
+        """A JSON array raised AttributeError on `.get`, which the pool then
+        filed as transport with the exception's text as the reason."""
+        ret = self._claude("[]")
+        self.assertTrue(ret.transport_error)
+        self.assertIn("json object", ret.error)
+
     # --- opencode -----------------------------------------------------------
 
     def _opencode(self, stdout, export, tier="oc-deepseek-v4-flash"):

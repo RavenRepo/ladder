@@ -374,22 +374,32 @@ class ClaudeCliDispatcher:
                           time.monotonic() - started, transport_error=True)
 
         seconds = time.monotonic() - started
-        if proc.returncode != 0:
-            return Return(work, None, proc.stdout, False,
-                          f"claude exited {proc.returncode}: {proc.stderr.strip()[:300]}",
-                          seconds, transport_error=True)
+        # Read the spend before any early return — AGENTS.md invariant 6. A
+        # non-zero exit after the model ran has still spent, and a reply that
+        # is JSON but not an object must not raise and lose it.
         try:
             envelope = json.loads(proc.stdout)
         except json.JSONDecodeError:
-            return Return(work, None, proc.stdout, False, "claude did not return json",
-                          seconds, transport_error=True)
-
-        cost = envelope.get("total_cost_usd", 0.0)
-        usage = envelope.get("usage", {}) or {}
+            envelope = None
+        reply = envelope if isinstance(envelope, dict) else {}
+        cost = reply.get("total_cost_usd")
+        cost = float(cost) if isinstance(cost, (int, float)) else 0.0
+        usage = reply.get("usage")
+        usage = usage if isinstance(usage, dict) else {}
         tokens_in = (usage.get("input_tokens", 0)
                      + usage.get("cache_creation_input_tokens", 0)
                      + usage.get("cache_read_input_tokens", 0))
-        text = envelope.get("result", "")
+        if proc.returncode != 0:
+            return Return(work, None, proc.stdout, False,
+                          f"claude exited {proc.returncode}: {proc.stderr.strip()[:300]}",
+                          seconds, cost, tokens_in, transport_error=True)
+        if not isinstance(envelope, dict):
+            return Return(work, None, proc.stdout, False,
+                          "claude did not return a json object",
+                          seconds, transport_error=True)
+
+        text = reply.get("result")
+        text = text if isinstance(text, str) else ""
         record = extract_json(text)
         if record is None:
             return Return(work, None, text, False, "no json object in the reply",
