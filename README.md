@@ -104,7 +104,7 @@ Transport failures staying out of the pass rate is load-bearing: an outage must 
 | `ladder lint [launch]` | Run a launch's example through its own gate | No |
 | `ladder plan <launch>` | Show what a run would dispatch and why | No |
 | `ladder run <launch> [--dispatch mock\|auto\|...] [--gate ...] [--cap N]` | Execute a run (`mock` is the default and free) | Depends on dispatcher |
-| `ladder clean` | Delete generated artifacts, keep READMEs; **erases policy memory** | No |
+| `ladder clean` | Delete generated artifacts; keeps every README and `30-queries/needs-human.md`. **Erases policy memory** | No |
 | `ladder review [--days 7] [--out FILE]` | Build the weekly meta-review prompt | No |
 | `ladder policy` | Show current pass rates and promotion state per capability | No |
 

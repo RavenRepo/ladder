@@ -241,10 +241,12 @@ removed 10-returns/20260913T141256Z-triage-failures
 removed 40-runs/20260913T141256Z-triage-failures.md
 removed 20-graph/outcomes.jsonl
 removed 20-graph/substrate.json
-removed 30-queries/needs-human.md
 
-5 generated artifacts removed. Outcome history is now empty — the policy has forgotten everything.
+4 generated artifacts removed. Outcome history is now empty — the policy has forgotten everything.
 ```
+
+`clean` keeps `30-queries/needs-human.md`. It holds decisions a human wrote,
+and nothing can regenerate them.
 
 Use the command, not `rm -rf 40-runs/*.md 10-returns/*` — that glob also eats
 the README documenting each directory, and `git add -A` then quietly stages the
