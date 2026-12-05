@@ -185,6 +185,13 @@ def cmd_plan(args) -> int:
 
 def cmd_run(args) -> int:
     launch = load_launch(args.launch)
+    gate = args.gate or launch.gate
+    if launch.risk_class == "irreversible" and gate != "full":
+        # The launch file is validated to declare gate: full; --gate is the
+        # only way below it, and irreversible work never gets the cheap half.
+        print(f"ladder run: {launch.name} is irreversible and runs only at "
+              f"gate full, not --gate {gate}", file=sys.stderr)
+        return 2
     dispatcher = args.dispatch
     if dispatcher != "mock":
         live = set(substrate_mod.available())
@@ -217,10 +224,11 @@ def cmd_run(args) -> int:
                   max_seconds=launch.max_seconds,
                   max_attempts=launch.max_attempts),
         dispatcher_name=None if dispatcher == "auto" else dispatcher,
-        gate_level=args.gate or launch.gate,
+        gate_level=gate,
         weights=launch.weights, seed=args.seed,
         dispatcher_kwargs=kwargs,
         task_description=launch.question,
+        risk_class=launch.risk_class,
     )
     print(f"\n{result.run_id}")
     print(f"  dispatched {result.dispatched} · passed {result.passed} · "

@@ -83,13 +83,16 @@ def _cli(*argv, launches=None, health=None):
 
     `launches` is a dict of launch name to text, written to a scratch
     00-launches/. `health` is the probe result as {surface: live}. Outcomes are
-    read from an empty scratch history, never the real one.
+    read from an empty scratch history, never the real one, and anything a run
+    writes lands in scratch too.
     """
     import importlib.machinery
     import importlib.util
     import io
     import json as _json
+    from runner import gate as gate_mod
     from runner import launch as launch_mod
+    from runner import run as run_mod
     from runner import substrate as substrate_mod
     path = pathlib.Path(__file__).resolve().parent.parent / "ladder"
     loader = importlib.machinery.SourceFileLoader("ladder_cli", str(path))
@@ -109,6 +112,9 @@ def _cli(*argv, launches=None, health=None):
         with patch.object(launch_mod, "LAUNCHES", root / "launches"), \
              patch.object(substrate_mod, "HEALTH", root / "substrate.json"), \
              patch.object(policy_mod, "OUTCOMES", root / "outcomes.jsonl"), \
+             patch.object(run_mod, "RUNS", root / "runs"), \
+             patch.object(run_mod, "RETURNS", root / "returns"), \
+             patch.object(gate_mod, "NEEDS_HUMAN", root / "needs-human.md"), \
              patch.object(sys, "argv", ["ladder", *argv]), \
              contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             try:
@@ -909,6 +915,39 @@ class TestLaunchValidation(unittest.TestCase):
                         floor_tier="opus-5", risk_class="irreversible",
                         gate="script", instances=["a"], prompt_template="{instance}")
         self.assertTrue(any("irreversible" in e for e in launch.validate()))
+
+    def test_an_irreversible_run_never_explores(self):
+        """`ladder plan` said "exploration disabled" for irreversible work, but
+        `execute()` never passed that on, so the run trialled cheaper rungs
+        on work that cannot be taken back. The reversible run with the same
+        seed shows exploration would otherwise fire."""
+        from runner.run import Stop
+        explored = {}
+        for risk in ("reversible", "irreversible"):
+            with _scratch_workspace():
+                explored[risk] = _execute(
+                    name=risk, instances=[f"i{n}" for n in range(40)],
+                    dispatcher_name="mock", risk_class=risk,
+                    weights={"w_usd": 0, "w_seconds": 1},
+                    dispatcher_kwargs={"defect_rate": 0.0, "stubborn_rate": 0.0},
+                    stop=Stop(max_dispatches=200)).explored
+        self.assertGreater(explored["reversible"], 0)
+        self.assertEqual(explored["irreversible"], 0)
+
+    def test_an_irreversible_launch_refuses_a_lower_gate_override(self):
+        """`--gate script` on an irreversible launch ran gate 1 only. The
+        launch file must declare gate: full; the override went around it."""
+        launch = "---\nrisk_class: irreversible\n" + TestLint.HEAD.format(
+            lane="thin", floor="haiku-4.5", gate="full", attempts=1,
+            ret='{"capability":"probe","instance":"x","claims":'
+                '[{"statement":"s","evidence":"src/a.py:1"}]}')[4:]
+        for gate in ("script", "checkable"):
+            code, out, err = _cli("run", "probe", "--gate", gate,
+                                  launches={"probe": launch})
+            self.assertEqual(code, 2, gate)
+            self.assertEqual(len(err.strip().splitlines()), 1, err)
+            self.assertIn("irreversible", err)
+            self.assertNotIn("dispatched", out)
 
     def test_irreversible_work_never_explores_a_cheaper_rung(self):
         """Exploration is a controlled experiment, and an experiment you cannot

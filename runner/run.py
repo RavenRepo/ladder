@@ -75,13 +75,17 @@ def execute(*, name: str, capability: str, lane: str, floor_tier: str,
             dispatcher_name: str | None = None, gate_level: str = "script",
             weights: dict | None = None, seed: int | None = None,
             dispatcher_kwargs: dict | None = None,
-            task_description: str = "") -> RunResult:
+            task_description: str = "",
+            risk_class: str = "reversible") -> RunResult:
     """Run one capability across a set of instances.
 
     `gate_level` is `script` (free, gate 1 only), `checkable` (gates 1-2), or
     `full` (gates 1-3). Default is `script` so that a first run of anything
     costs one dispatch per instance and no verifier calls — find the broken
     launch before paying to verify its output.
+
+    An `irreversible` `risk_class` never explores a cheaper rung: an experiment
+    you cannot undo is not controlled.
     """
     stop = stop or Stop()
     weights = weights or {}
@@ -134,7 +138,8 @@ def execute(*, name: str, capability: str, lane: str, floor_tier: str,
                     decision = policy_mod.choose(
                         capability, lane=lane, floor_tier=floor_tier,
                         outcomes=outcomes, weights=weights, rng=rng,
-                        available=generate_on)
+                        available=generate_on,
+                        explore=risk_class != "irreversible")
                     tier, exploring = decision.tier, decision.exploring
                     refusal = None if tier else decision.why
                 if tier and dispatcher_name not in (None, "mock") \
