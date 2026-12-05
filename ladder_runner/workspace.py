@@ -102,6 +102,10 @@ def ensure_file_inside(path: pathlib.Path, root: pathlib.Path | None = None) -> 
     if path.is_symlink():
         raise OutsideWorkspace(f"{path} is a link; ladder writes only to a "
                                f"real file inside the workspace")
+    # A folder there crashed the writer, and `ladder probe` only after spending.
+    if path.exists() and not path.is_file():
+        raise OutsideWorkspace(f"{path} is not a regular file; move it aside "
+                               f"and ladder will write its own")
     ensure_inside(path, root)
 
 
@@ -166,6 +170,8 @@ def clean(root: pathlib.Path | None = None) -> list[str]:
         target = root / relative
         if target.exists():
             ensure_inside(target.parent, root)
+            if not target.is_symlink():     # a link is removed, never followed
+                ensure_file_inside(target, root)
             target.unlink()
             removed.append(relative)
 

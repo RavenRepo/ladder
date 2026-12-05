@@ -2799,6 +2799,29 @@ class TestWorkspaceContainment(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertIn("CURRENT POLICY STATE", target.read_text())
 
+    def test_a_folder_where_ladder_writes_a_file_is_refused_before_any_spend(self):
+        """A folder at 20-graph/substrate.json let every probe spend and then
+        crashed the health writer, and crashed `ladder clean`; both now refuse
+        it with one line, and the folder is left as it was."""
+        probe = unittest.mock.Mock()
+        probes = ("probe_kirocc", "probe_claude_cli", "probe_copilot",
+                  "probe_agy", "probe_opencode", "probe_cli")
+        for command in ("probe", "clean"):
+            with tempfile.TemporaryDirectory() as tmp, \
+                 unittest.mock.patch.multiple(substrate_mod,
+                                              **dict.fromkeys(probes, probe)):
+                root = pathlib.Path(tmp)
+                (root / "00-launches").mkdir()
+                (root / "20-graph" / "substrate.json").mkdir(parents=True)
+                (root / "20-graph" / "substrate.json" / "keep").write_text("mine\n")
+                code, _, err = _cli(command, root=root)
+                self.assertEqual(code, 2, command)
+                self.assertEqual(len(err.strip().splitlines()), 1, err)
+                self.assertIn("not a regular file", err)
+                probe.assert_not_called()
+                self.assertEqual((root / "20-graph" / "substrate.json" / "keep").read_text(),
+                                 "mine\n", command)
+
     def test_clean_removes_nothing_through_a_linked_folder(self):
         for folder, name in (("40-runs", "20261205T000000Z-x.md"),
                              ("20-graph", "outcomes.jsonl")):
