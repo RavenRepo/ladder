@@ -72,6 +72,8 @@ def lint(launch: Launch) -> list[str]:
         # about it. No health record is unknown and leaves every rung in; a
         # recorded empty set is nothing live, as `choose()` reads it.
         live = substrate.available()
+        if substrate.read_health().get("corrupt"):
+            findings.append(substrate.UNREADABLE)
         for here in generators:
             others = [t for t in counter_family(here.name)
                       if live is None or t.surface in live]

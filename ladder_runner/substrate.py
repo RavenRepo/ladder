@@ -665,17 +665,28 @@ def write_health(surfaces: list[Surface], path: pathlib.Path | None = None) -> N
     path.write_text(json.dumps(payload, indent=2) + "\n")
 
 
+# What plan and lint say when `read_health` found the file corrupt.
+UNREADABLE = ("the health record 20-graph/substrate.json is unreadable, so no "
+              "surface counts as live. Re-run `ladder probe`.")
+
+
 def read_health(path: pathlib.Path | None = None) -> dict:
     path = path or workspace.root() / "20-graph" / "substrate.json"
     if not path.exists():
         return {"checked": None, "surfaces": []}
     try:
-        return json.loads(path.read_text())
-    except json.JSONDecodeError:
-        # A corrupt health file must not read as "everything is fine". An empty
-        # surface list makes selection refuse to dispatch, which is the safe
-        # direction.
+        health = json.loads(path.read_text())
+    except ValueError:                  # not JSON, or not text
+        health = None
+    # Valid JSON of the wrong shape crashed every reader. Like a corrupt file,
+    # it must not read as "everything is fine": an empty surface list makes
+    # selection refuse to dispatch, which is the safe direction.
+    surfaces = health.get("surfaces") if isinstance(health, dict) else None
+    if not (isinstance(surfaces, list) and all(
+            isinstance(s, dict) and isinstance(s.get("name"), str)
+            and isinstance(s.get("available"), bool) for s in surfaces)):
         return {"checked": None, "surfaces": [], "corrupt": True}
+    return health
 
 
 def available(path: pathlib.Path | None = None) -> list[str] | None:
@@ -684,4 +695,4 @@ def available(path: pathlib.Path | None = None) -> list[str] | None:
     path = path or workspace.root() / "20-graph" / "substrate.json"
     if not path.exists():
         return None
-    return [s["name"] for s in read_health(path).get("surfaces", []) if s.get("available")]
+    return [s["name"] for s in read_health(path)["surfaces"] if s["available"]]
