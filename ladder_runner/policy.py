@@ -61,10 +61,8 @@ import json
 import pathlib
 import random
 
+from . import workspace
 from .tiers import BY_NAME, climb_order, escalation_path
-
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-OUTCOMES = ROOT / "20-graph" / "outcomes.jsonl"
 
 # --- the constants the policy turns on ------------------------------------
 # These live here rather than in a config file because changing them changes
@@ -108,7 +106,7 @@ def record(outcome: Outcome, path: pathlib.Path | None = None) -> None:
     invisible. A run record that shows a clean stop while dispatches went
     unaccounted for is worse than no record.
     """
-    path = path or OUTCOMES
+    path = path or workspace.root() / "20-graph" / "outcomes.jsonl"
     if not outcome.stamp:
         outcome.stamp = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -119,9 +117,9 @@ def record(outcome: Outcome, path: pathlib.Path | None = None) -> None:
 def load(path: pathlib.Path | None = None) -> list[Outcome]:
     # Resolved at call time, not bound at definition time: a module-level
     # default freezes the path when the module is imported, so a caller that
-    # redirects OUTCOMES (a test, a scratch run, a second workspace) silently
-    # reads one file while writing another. That bug cost an afternoon.
-    path = path or OUTCOMES
+    # redirects the workspace (a test, a scratch run, a second workspace)
+    # silently reads one file while writing another. That bug cost an afternoon.
+    path = path or workspace.root() / "20-graph" / "outcomes.jsonl"
     if not path.exists():
         return []
     outcomes = []

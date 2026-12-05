@@ -42,8 +42,7 @@ import tempfile
 import time
 import urllib.request
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-HEALTH = ROOT / "20-graph" / "substrate.json"
+from . import workspace
 
 KIROCC_BASE = "http://127.0.0.1:3456"
 
@@ -627,7 +626,7 @@ def probe_all(include_dead: bool = True, timeout: int = 30) -> list[Surface]:
 
 def write_health(surfaces: list[Surface], path: pathlib.Path | None = None) -> None:
     # Resolved at call time — see the note on `escalate()` in gate.py.
-    path = path or HEALTH
+    path = path or workspace.root() / "20-graph" / "substrate.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "checked": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
@@ -637,7 +636,7 @@ def write_health(surfaces: list[Surface], path: pathlib.Path | None = None) -> N
 
 
 def read_health(path: pathlib.Path | None = None) -> dict:
-    path = path or HEALTH
+    path = path or workspace.root() / "20-graph" / "substrate.json"
     if not path.exists():
         return {"checked": None, "surfaces": []}
     try:

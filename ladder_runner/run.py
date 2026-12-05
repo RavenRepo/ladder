@@ -23,14 +23,11 @@ import traceback
 
 from . import dispatch as dispatch_mod
 from . import policy as policy_mod
+from . import workspace
 from .gate import CHECKABLE, JUDGMENT, ModelVerifier, NullVerifier, escalate, run_gate
 from .policy import Outcome
 from .substrate import available as live_surfaces
 from .tiers import BY_NAME, escalation_path
-
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-RUNS = ROOT / "40-runs"
-RETURNS = ROOT / "10-returns"
 
 
 @dataclasses.dataclass
@@ -100,6 +97,7 @@ def execute(*, name: str, capability: str, lane: str, floor_tier: str,
     started = dt.datetime.now(dt.timezone.utc)
     run_id = _run_id(name)
     result = RunResult(run_id=run_id)
+    saved_to = workspace.root() / "10-returns" / run_id
 
     surfaces = set(live_surfaces()) or None
     if dispatcher_name == "mock":
@@ -191,7 +189,7 @@ def execute(*, name: str, capability: str, lane: str, floor_tier: str,
                 returns.extend(dispatcher.run(items))
 
             for ret in returns:
-                _save_return(RETURNS / run_id, ret, next(numbers), "generator")
+                _save_return(saved_to, ret, next(numbers), "generator")
                 _note_caveat(result, ret)
 
             for ret in returns:
@@ -212,7 +210,7 @@ def execute(*, name: str, capability: str, lane: str, floor_tier: str,
                     for spent in getattr(verifier, "drain", list)():
                         _charge(result, spent)
                         result.tokens_in += spent.tokens_in
-                        _save_return(RETURNS / run_id, spent, next(numbers),
+                        _save_return(saved_to, spent, next(numbers),
                                      "verifier")
                         _note_caveat(result, spent)
                 outcome = Outcome(
@@ -383,8 +381,9 @@ def write_record(result: RunResult, *, capability: str, lane: str,
                  floor_tier: str, gate_level: str) -> pathlib.Path:
     """`40-runs/<run-id>.md` — the audit trail, and with the policy state what
     the meta-review reads."""
-    RUNS.mkdir(parents=True, exist_ok=True)
-    path = RUNS / f"{result.run_id}.md"
+    runs = workspace.root() / "40-runs"
+    runs.mkdir(parents=True, exist_ok=True)
+    path = runs / f"{result.run_id}.md"
     lines = [
         f"# {result.run_id}",
         "",

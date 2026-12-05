@@ -25,7 +25,9 @@ from .launch import LaunchError, load_launch, list_launches
 from .lint import lint, lint_all
 from .run import RUN_ID, Stop, execute
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
+# Commands that need no workspace. Every other one refuses to run outside one
+# rather than create its folders in whatever folder it was started from.
+NO_WORKSPACE = ("tiers",)
 
 GREEN, RED, DIM, BOLD, OFF = "\033[32m", "\033[31m", "\033[2m", "\033[1m", "\033[0m"
 
@@ -273,7 +275,8 @@ def cmd_review(args) -> int:
     cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=args.days)
     # Run records only: the glob also caught 40-runs/README.md and this
     # command's own previous output, which it then fed back in.
-    records = sorted(path for path in (ROOT / "40-runs").glob("*.md")
+    runs = workspace_mod.root() / "40-runs"
+    records = sorted(path for path in runs.glob("*.md")
                      if RUN_ID.fullmatch(path.stem))
     recent = [p for p in records
               if dt.datetime.fromtimestamp(p.stat().st_mtime, dt.timezone.utc) >= cutoff]
@@ -283,7 +286,7 @@ def cmd_review(args) -> int:
         body.append(f"\n## {path.name}\n\n```\n{path.read_text()}\n```\n")
     body.append("\n# CURRENT POLICY STATE\n\n```json\n"
                 + json.dumps(policy_mod.report(), indent=2) + "\n```\n")
-    out = pathlib.Path(args.out) if args.out else ROOT / "40-runs" / "meta-review-prompt.md"
+    out = pathlib.Path(args.out) if args.out else runs / "meta-review-prompt.md"
     out.write_text("".join(body))
     print(f"{len(recent)} run records over {args.days} days -> {out}")
     print("Feed it to a fresh-context agent. It returns a DIFF. You apply it.")
@@ -291,7 +294,7 @@ def cmd_review(args) -> int:
 
 
 def _read(relative: str) -> str:
-    path = ROOT / relative
+    path = workspace_mod.root() / relative
     return path.read_text(encoding="utf-8") if path.exists() else ""
 
 
@@ -303,6 +306,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ladder", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--version", action="version", version=f"ladder {VERSION}")
+    parser.add_argument("--root", metavar="DIR",
+                        help="the workspace (default: a clone's own folder, "
+                             "else LADDER_HOME, else the current folder)")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p = sub.add_parser("probe", help="measure which surfaces are reachable "
@@ -356,6 +362,13 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(fn=cmd_review)
 
     args = parser.parse_args(argv)
+    if args.root:
+        workspace_mod.set_root(args.root)
+    root = workspace_mod.root()
+    if args.command not in NO_WORKSPACE and not (root / "00-launches").is_dir():
+        print(f'ladder: not a ladder workspace: {root}; '
+              f'run "ladder init <dir>" or pass --root', file=sys.stderr)
+        return 2
     try:
         return args.fn(args)
     except LaunchError as exc:

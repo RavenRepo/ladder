@@ -34,11 +34,9 @@ import json
 import pathlib
 import re
 
+from . import workspace
 from .dispatch import Return, extract_json, for_tier, Work
 from .tiers import BY_NAME, counter_family
-
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-NEEDS_HUMAN = ROOT / "30-queries" / "needs-human.md"
 
 SCRIPT, CHECKABLE, JUDGMENT, PASSED = "script", "checkable", "judgment", "pass"
 DEFERRED = "deferred"
@@ -604,7 +602,7 @@ def escalate(verdicts: list[Verdict], run_id: str,
     top of the ladder, and work no verifier could judge (`unverified`).
 
     `path` is resolved at CALL time. A module-level default freezes it at
-    import, so a caller that redirects NEEDS_HUMAN — a test, a scratch run, a
+    import, so a caller that redirects the workspace — a test, a scratch run, a
     second workspace — writes to the real queue while believing it wrote to its
     own. That is not a test-only nuisance: this file is the one a human writes
     decisions in, and silently appending simulated failures to it is how the
@@ -616,7 +614,7 @@ def escalate(verdicts: list[Verdict], run_id: str,
     """
     # `deferred` reaches here only when the ladder ran out of rungs, which is
     # exactly the case a person has to decide.
-    path = path or NEEDS_HUMAN
+    path = path or workspace.root() / "30-queries" / "needs-human.md"
     actionable = [v for v in verdicts
                   if v.failure_class in ("quality", "deferred", "unverified")]
     if not actionable:

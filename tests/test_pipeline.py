@@ -43,7 +43,21 @@ from ladder_runner.launch import parse                       # noqa: E402
 from ladder_runner.lint import lint, lint_all                # noqa: E402
 from ladder_runner.policy import Outcome, choose, tally      # noqa: E402
 from ladder_runner.run import Stop, execute                  # noqa: E402
+from ladder_runner import workspace as workspace_mod         # noqa: E402
 from ladder_runner.workspace import clean                    # noqa: E402
+
+
+def setUpModule():
+    """Pin the workspace to an empty scratch folder for the whole suite.
+
+    Unpinned, a test that forgot to redirect would read and write LADDER_HOME
+    or the folder the suite was started from, either of which may be a real
+    workspace.
+    """
+    scratch = tempfile.TemporaryDirectory()
+    unittest.addModuleCleanup(scratch.cleanup)
+    unittest.addModuleCleanup(workspace_mod.set_root, None)
+    workspace_mod.set_root(scratch.name)
 
 
 class _Replies:
@@ -70,16 +84,13 @@ class _Replies:
 def _scratch_workspace(live=()):
     """Run `execute()` in a throwaway workspace, with `live` as the probe result.
 
-    Every file a run writes is redirected, and a real CLI or HTTP call fails
-    the test rather than spending anything.
+    The workspace root points at it, so every file a run writes lands there,
+    and a real CLI or HTTP call fails the test rather than spending anything.
     """
     patch = unittest.mock.patch
     with tempfile.TemporaryDirectory() as tmp:
         root = pathlib.Path(tmp)
-        with patch.object(policy_mod, "OUTCOMES", root / "outcomes.jsonl"), \
-             patch.object(run_mod, "RUNS", root / "runs"), \
-             patch.object(run_mod, "RETURNS", root / "returns"), \
-             patch.object(gate_mod, "NEEDS_HUMAN", root / "needs-human.md"), \
+        with patch.object(workspace_mod, "_pinned", root), \
              patch.object(run_mod, "live_surfaces", return_value=sorted(live)), \
              patch("subprocess.run", side_effect=AssertionError("a real CLI ran")), \
              patch("urllib.request.urlopen",
@@ -97,28 +108,28 @@ def _passing(work):
 def _cli(*argv, launches=None, health=None, root=None):
     """Run the `ladder` CLI in-process: (exit code, stdout, stderr).
 
-    `launches` is a dict of launch name to text, written to a scratch
-    00-launches/. `root`, when given, stands in for the CLI's workspace root. `health` is the probe result as {surface: live}. Outcomes are
-    read from an empty scratch history, never the real one, and anything a run
-    writes lands in scratch too.
+    The workspace is a scratch one with `launches` (launch name to text) in its
+    00-launches/ and `health` ({surface: live}) as its probe result, so
+    outcomes start empty and anything a run writes lands in scratch. `root`,
+    when given, is the workspace instead, as it stands. A real CLI or HTTP call
+    fails the test rather than spending anything.
     """
     out, err = io.StringIO(), io.StringIO()
     patch = unittest.mock.patch
-    with tempfile.TemporaryDirectory() as tmp, \
-         patch.object(cli_mod, "ROOT", root or cli_mod.ROOT):
-        root = pathlib.Path(tmp)
-        (root / "launches").mkdir()
-        for name, text in (launches or {}).items():
-            (root / "launches" / f"{name}.md").write_text(text)
-        (root / "substrate.json").write_text(json.dumps({"surfaces": [
-            {"name": name, "available": live}
-            for name, live in (health or {}).items()]}))
-        with patch.object(launch_mod, "LAUNCHES", root / "launches"), \
-             patch.object(substrate_mod, "HEALTH", root / "substrate.json"), \
-             patch.object(policy_mod, "OUTCOMES", root / "outcomes.jsonl"), \
-             patch.object(run_mod, "RUNS", root / "runs"), \
-             patch.object(run_mod, "RETURNS", root / "returns"), \
-             patch.object(gate_mod, "NEEDS_HUMAN", root / "needs-human.md"), \
+    with tempfile.TemporaryDirectory() as tmp:
+        if root is None:
+            root = pathlib.Path(tmp)
+            (root / "00-launches").mkdir()
+            for name, text in (launches or {}).items():
+                (root / "00-launches" / f"{name}.md").write_text(text)
+            (root / "20-graph").mkdir()
+            (root / "20-graph" / "substrate.json").write_text(json.dumps({
+                "surfaces": [{"name": name, "available": live}
+                             for name, live in (health or {}).items()]}))
+        with patch.object(workspace_mod, "_pinned", root), \
+             patch("subprocess.run", side_effect=AssertionError("a real CLI ran")), \
+             patch("urllib.request.urlopen",
+                   side_effect=AssertionError("a real HTTP call was made")), \
              contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             try:
                 code = cli_mod.main(list(argv))
@@ -517,7 +528,7 @@ class TestCopilotSurface(unittest.TestCase):
              unittest.mock.patch.object(gate_mod, "for_tier", inadmissible):
             result = _execute(lane="thick", floor_tier="cli-opus-4.5",
                               gate_level="checkable")
-            queue = (root / "needs-human.md").read_text()
+            queue = (root / "30-queries" / "needs-human.md").read_text()
         self.assertEqual(len(generator.calls), 1, "the generator was retried")
         self.assertEqual((result.unverified, result.escalated), (1, 1))
         self.assertIn("claude-sonnet-4.5", queue)
@@ -702,48 +713,28 @@ class TestLearningAcrossRuns(unittest.TestCase):
     """
 
     def _simulate(self, tier_skill: dict[str, float], runs: int = 14) -> list[str]:
-        from ladder_runner.run import Stop, execute
-
         chosen: list[str] = []
-        with tempfile.TemporaryDirectory() as tmp:
-            outcomes_path = pathlib.Path(tmp) / "outcomes.jsonl"
-            real_outcomes = policy_mod.OUTCOMES
-            real_runs, real_returns = None, None
-            try:
-                policy_mod.OUTCOMES = outcomes_path
-                from ladder_runner import run as run_mod
-                real_runs, real_returns = run_mod.RUNS, run_mod.RETURNS
-                run_mod.RUNS = pathlib.Path(tmp) / "runs"
-                run_mod.RETURNS = pathlib.Path(tmp) / "returns"
-                from ladder_runner import gate as gate_mod
-                real_queue = gate_mod.NEEDS_HUMAN
-                gate_mod.NEEDS_HUMAN = pathlib.Path(tmp) / "needs-human.md"
-
-                for index in range(runs):
-                    execute(
-                        name=f"sim{index}", capability="task", lane="thin",
-                        floor_tier="sonnet-5",
-                        instances=[f"i{index}-{n}" for n in range(8)],
-                        prompt_for=lambda i: f"do {i}",
-                        skill="steps", constraints="none",
-                        schema_block="{}", stop=Stop(max_dispatches=40),
-                        dispatcher_name="mock", gate_level="script",
-                        seed=index,
-                        weights={"w_usd": 0, "w_seconds": 1},
-                        dispatcher_kwargs={"seed": index, "tier_skill": tier_skill},
-                    )
-                    decision = policy_mod.choose(
-                        "task", lane="thin", floor_tier="sonnet-5",
-                        outcomes=policy_mod.load(outcomes_path),
-                        rng=random.Random(0),
-                        weights={"w_usd": 0, "w_seconds": 1})
-                    chosen.append(decision.tier)
-                gate_mod.NEEDS_HUMAN = real_queue
-            finally:
-                policy_mod.OUTCOMES = real_outcomes
-                if real_runs is not None:
-                    from ladder_runner import run as run_mod
-                    run_mod.RUNS, run_mod.RETURNS = real_runs, real_returns
+        with _scratch_workspace() as root:
+            outcomes_path = root / "20-graph" / "outcomes.jsonl"
+            for index in range(runs):
+                execute(
+                    name=f"sim{index}", capability="task", lane="thin",
+                    floor_tier="sonnet-5",
+                    instances=[f"i{index}-{n}" for n in range(8)],
+                    prompt_for=lambda i: f"do {i}",
+                    skill="steps", constraints="none",
+                    schema_block="{}", stop=Stop(max_dispatches=40),
+                    dispatcher_name="mock", gate_level="script",
+                    seed=index,
+                    weights={"w_usd": 0, "w_seconds": 1},
+                    dispatcher_kwargs={"seed": index, "tier_skill": tier_skill},
+                )
+                decision = policy_mod.choose(
+                    "task", lane="thin", floor_tier="sonnet-5",
+                    outcomes=policy_mod.load(outcomes_path),
+                    rng=random.Random(0),
+                    weights={"w_usd": 0, "w_seconds": 1})
+                chosen.append(decision.tier)
         return chosen
 
     def test_it_settles_cheap_when_the_cheap_rung_is_good_enough(self):
@@ -843,18 +834,17 @@ class TestLint(unittest.TestCase):
         result of a lint test depends on whatever the last real `ladder probe`
         on this machine happened to find.
         """
-        import contextlib, json as _json, tempfile as _tf
-        from ladder_runner import substrate as _sub
-
         @contextlib.contextmanager
         def patched():
-            with _tf.TemporaryDirectory() as tmp:
-                health = pathlib.Path(tmp) / "substrate.json"
+            with tempfile.TemporaryDirectory() as tmp:
+                root = pathlib.Path(tmp)
                 if surfaces is not None:
-                    health.write_text(_json.dumps({"checked": "now", "surfaces": [
-                        {"name": name, "available": live}
-                        for name, live in surfaces.items()]}))
-                with unittest.mock.patch.object(_sub, "HEALTH", health):
+                    (root / "20-graph").mkdir()
+                    (root / "20-graph" / "substrate.json").write_text(json.dumps({
+                        "checked": "now", "surfaces": [
+                            {"name": name, "available": live}
+                            for name, live in surfaces.items()]}))
+                with unittest.mock.patch.object(workspace_mod, "_pinned", root):
                     yield
         return patched()
 
@@ -923,20 +913,12 @@ class TestLint(unittest.TestCase):
         from the one the run will ask. The thick lane's entire gate hangs on one
         optional third-party binary, and the cheapest check in the workspace has
         to say so before a run spends anything."""
-        import tempfile as _tf, json as _json, pathlib as _pl
-        from ladder_runner import substrate as _sub
-        from ladder_runner.lint import lint
         text = self.HEAD.format(
             lane="thick", floor="cli-sonnet-4.5", gate="checkable", attempts=1,
             ret='{"capability":"probe","instance":"x","claims":'
                 '[{"statement":"s","evidence":"src/a.py:1"}]}')
-        with _tf.TemporaryDirectory() as tmp:
-            health = _pl.Path(tmp) / "substrate.json"
-            health.write_text(_json.dumps({"checked": "now", "surfaces": [
-                {"name": "claude-cli", "available": True},
-                {"name": "copilot", "available": False}]}))
-            with unittest.mock.patch.object(_sub, "HEALTH", health):
-                findings = lint(self._launch(text))
+        with self._health({"claude-cli": True, "copilot": False}):
+            findings = lint(self._launch(text))
         self.assertTrue(any("did not find live" in f for f in findings), findings)
 
     def test_gate_full_is_clean_where_a_peer_or_stronger_judge_exists(self):
@@ -984,10 +966,12 @@ class TestLint(unittest.TestCase):
             ret='{"capability":"probe","instance":"x","claims":'
                 '[{"statement":"s","evidence":"src/a.py:1"}]}')
         with tempfile.TemporaryDirectory() as tmp:
-            (pathlib.Path(tmp) / "good.md").write_text(good)
-            (pathlib.Path(tmp) / "bad.md").write_text(
+            launches = pathlib.Path(tmp) / "00-launches"
+            launches.mkdir()
+            (launches / "good.md").write_text(good)
+            (launches / "bad.md").write_text(
                 good.replace("max_dispatches: 20", "max_dispatches: lots"))
-            with unittest.mock.patch.object(launch_mod, "LAUNCHES", pathlib.Path(tmp)):
+            with unittest.mock.patch.object(workspace_mod, "_pinned", pathlib.Path(tmp)):
                 results = lint_all()
         self.assertEqual(sorted(results), ["bad", "good"])
         self.assertTrue(any("cannot be parsed" in f for f in results["bad"]),
@@ -1014,9 +998,8 @@ class TestLint(unittest.TestCase):
         self.assertIn("lane must be thin or thick", out)
 
     def test_the_shipped_launch_lints_clean(self):
-        from ladder_runner.launch import load_launch
-        from ladder_runner.lint import lint
-        self.assertEqual(lint(load_launch("triage-failures")), [])
+        self.assertEqual(
+            lint(launch_mod.load_launch("triage-failures", REPO / "00-launches")), [])
 
 
 class TestLaunchValidation(unittest.TestCase):
@@ -1135,7 +1118,7 @@ class TestNoWeakJudgeOnStrongWork(unittest.TestCase):
             result = _execute(floor_tier="opus-5", gate_level="full",
                               instances=["a", "b", "c"])
             verdicts = {o.verdict for o in policy_mod.load()}
-            queue = (root / "needs-human.md").read_text()
+            queue = (root / "30-queries" / "needs-human.md").read_text()
         self.assertEqual(len(generator.calls), 3, "the generator was retried")
         self.assertEqual(len(verifier.calls), 3)
         self.assertEqual((result.unverified, result.quality_failed), (3, 0))
@@ -1264,19 +1247,14 @@ class TestNoModuleLevelPathDefaults(unittest.TestCase):
                 f"({parameter.default!r}); redirecting the module global will "
                 f"not affect it")
 
-    def test_escalate_honours_a_redirected_module_global(self):
-        from ladder_runner import gate as gate_mod
+    def test_escalate_honours_a_redirected_workspace(self):
         with tempfile.TemporaryDirectory() as tmp:
-            redirected = pathlib.Path(tmp) / "needs-human.md"
-            real = gate_mod.NEEDS_HUMAN
-            try:
-                gate_mod.NEEDS_HUMAN = redirected
+            redirected = pathlib.Path(tmp) / "30-queries" / "needs-human.md"
+            with unittest.mock.patch.object(workspace_mod, "_pinned", pathlib.Path(tmp)):
                 verdict = run_gate(Return(
                     Work("c", "i", "p", "haiku-4.5"),
                     {"capability": "c", "instance": "i", "claims": []}, "", True))
                 written = gate_mod.escalate([verdict], "test-run")
-            finally:
-                gate_mod.NEEDS_HUMAN = real
             self.assertEqual(written, 1)
             self.assertTrue(redirected.exists(),
                             "escalate wrote somewhere other than the redirect")
@@ -1287,12 +1265,9 @@ class TestDeferralReachesTheHumanQueueAtTheTop(unittest.TestCase):
     """A record still unsure on the strongest rung is a person's decision."""
 
     def test_deferral_at_the_top_of_the_ladder_is_queued(self):
-        from ladder_runner import gate as gate_mod
         with tempfile.TemporaryDirectory() as tmp:
-            redirected = pathlib.Path(tmp) / "needs-human.md"
-            real = gate_mod.NEEDS_HUMAN
-            try:
-                gate_mod.NEEDS_HUMAN = redirected
+            redirected = pathlib.Path(tmp) / "30-queries" / "needs-human.md"
+            with unittest.mock.patch.object(workspace_mod, "_pinned", pathlib.Path(tmp)):
                 verdict = run_gate(Return(
                     Work("c", "i", "p", "opus-5"),
                     {"capability": "c", "instance": "i",
@@ -1300,8 +1275,6 @@ class TestDeferralReachesTheHumanQueueAtTheTop(unittest.TestCase):
                      "confidence": 0.2}, "", True))
                 self.assertEqual(verdict.failure_class, "deferred")
                 self.assertEqual(gate_mod.escalate([verdict], "top"), 1)
-            finally:
-                gate_mod.NEEDS_HUMAN = real
             self.assertIn("confidence", redirected.read_text())
 
 
@@ -1940,6 +1913,7 @@ class TestMetaReview(unittest.TestCase):
         """`ladder review` globbed 40-runs/*.md, which fed it the directory's
         README and its own previous meta-review prompt as if they were runs."""
         with tempfile.TemporaryDirectory() as tmp:
+            (pathlib.Path(tmp) / "00-launches").mkdir()
             runs = pathlib.Path(tmp) / "40-runs"
             runs.mkdir()
             (runs / "README.md").write_text("README TEXT")
@@ -1979,7 +1953,7 @@ class TestRunLoop(unittest.TestCase):
              unittest.mock.patch.object(dispatch_mod, "get", _Replies(_passing)), \
              unittest.mock.patch.object(gate_mod, "for_tier", verifier):
             result = _execute(instances=twins, gate_level="checkable")
-            paths = sorted((root / "returns" / result.run_id).iterdir())
+            paths = sorted((root / "10-returns" / result.run_id).iterdir())
             saved = [json.loads(path.read_text()) for path in paths]
             names = [path.name for path in paths]
         self.assertEqual(len(saved), 4, names)
@@ -2006,10 +1980,10 @@ class TestRunLoop(unittest.TestCase):
              unittest.mock.patch.object(dispatch_mod, "get", _Replies(reply)):
             result = _execute(lane="thick", floor_tier="oc-deepseek-v4-flash",
                               instances=["alpha", "beta"])
-            record = (root / "runs" / f"{result.run_id}.md").read_text()
+            record = (root / "40-runs" / f"{result.run_id}.md").read_text()
             saved = {r["instance"]: r for r in (
                 json.loads(path.read_text())
-                for path in (root / "returns" / result.run_id).iterdir())}
+                for path in (root / "10-returns" / result.run_id).iterdir())}
         self.assertEqual(saved["alpha"]["model"], "deepseek-v4-flash")
         self.assertIsNone(saved["beta"]["model"])
         self.assertIn(caveat, record)
@@ -2088,7 +2062,7 @@ class TestRunLoop(unittest.TestCase):
                                   gate_level=level, dispatcher_kwargs=clean)
                 self.assertEqual(result.passed, 1, level)
                 self.assertEqual(replies.calls, [], level)
-                record = (root / "runs" / f"{result.run_id}.md").read_text()
+                record = (root / "40-runs" / f"{result.run_id}.md").read_text()
                 self.assertIn("gates 2 and 3 skipped", record, level)
 
 
@@ -2102,14 +2076,79 @@ class TestCommandLine(unittest.TestCase):
 
     def test_the_clone_script_runs_from_any_folder(self):
         """`./ladder` became a shim over `ladder_runner.cli`. A clone has to
-        work as it did before, wherever it is run from."""
-        with tempfile.TemporaryDirectory() as tmp:
+        work as it did before, wherever it is run from, and LADDER_HOME, which
+        is for an installed copy, must not move a clone's workspace."""
+        with tempfile.TemporaryDirectory() as here, \
+             tempfile.TemporaryDirectory() as home:
             proc = subprocess.run(
-                [sys.executable, str(REPO / "ladder"), "launches"], cwd=tmp,
+                [sys.executable, str(REPO / "ladder"), "launches"], cwd=here,
+                env={**os.environ, "LADDER_HOME": home},
                 stdin=subprocess.DEVNULL, capture_output=True, text=True,
                 timeout=60)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("triage-failures", proc.stdout)
+
+
+class TestWorkspaceRoot(unittest.TestCase):
+    """Each module found its folders next to its own file, which in an
+    installed copy is site-packages. The root is now looked up at call time."""
+
+    def test_the_root_is_pinned_then_ladder_home_then_the_current_folder(self):
+        with tempfile.TemporaryDirectory() as pinned, \
+             tempfile.TemporaryDirectory() as home, \
+             tempfile.TemporaryDirectory() as here, \
+             mock.patch.object(workspace_mod, "_pinned", None), \
+             mock.patch.dict(os.environ, {"LADDER_HOME": home}), \
+             contextlib.chdir(here):
+            self.assertEqual(workspace_mod.root(), pathlib.Path(home).resolve())
+            workspace_mod.set_root(pinned)
+            self.assertEqual(workspace_mod.root(), pathlib.Path(pinned).resolve())
+            workspace_mod.set_root(None)
+            del os.environ["LADDER_HOME"]
+            self.assertEqual(workspace_mod.root().resolve(),
+                             pathlib.Path(here).resolve())
+
+    def test_every_command_but_tiers_refuses_outside_a_workspace(self):
+        """An installed copy run from any folder would otherwise create
+        00-launches/, 20-graph/ and the rest there, or clean it."""
+        commands = (["probe"], ["policy"], ["launches"], ["lint"], ["plan", "x"],
+                    ["run", "x"], ["clean"], ["review"])
+        with tempfile.TemporaryDirectory() as here, \
+             mock.patch.object(workspace_mod, "_pinned", None), \
+             mock.patch.dict(os.environ), \
+             mock.patch.object(substrate_mod, "probe_all",
+                               side_effect=AssertionError("probe ran")), \
+             mock.patch("subprocess.run", side_effect=AssertionError("a real CLI ran")), \
+             mock.patch("urllib.request.urlopen",
+                        side_effect=AssertionError("a real HTTP call was made")), \
+             contextlib.chdir(here):
+            os.environ.pop("LADDER_HOME", None)
+            where = workspace_mod.root()
+            for argv in commands:
+                err = io.StringIO()
+                with contextlib.redirect_stdout(io.StringIO()), \
+                     contextlib.redirect_stderr(err):
+                    code = cli_mod.main(argv)
+                self.assertEqual(code, 2, argv)
+                self.assertEqual(
+                    err.getvalue(),
+                    f'ladder: not a ladder workspace: {where}; '
+                    f'run "ladder init <dir>" or pass --root\n', argv)
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(cli_mod.main(["tiers"]), 0)
+            self.assertEqual(os.listdir(here), [])
+
+    def test_root_flag_beats_the_clone_folder(self):
+        """`./ladder` pins the clone as the workspace; `--root` must still
+        point the command somewhere else."""
+        with tempfile.TemporaryDirectory() as clone, \
+             tempfile.TemporaryDirectory() as other:
+            for root, name in ((clone, "in-clone"), (other, "in-other")):
+                (pathlib.Path(root) / "00-launches").mkdir()
+                (pathlib.Path(root) / "00-launches" / f"{name}.md").write_text("x")
+            _, out, _ = _cli("--root", other, "lint", root=pathlib.Path(clone))
+        self.assertIn("in-other", out)
+        self.assertNotIn("in-clone", out)
 
 
 if __name__ == "__main__":

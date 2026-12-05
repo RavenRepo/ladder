@@ -16,8 +16,7 @@ import dataclasses
 import pathlib
 import re
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-LAUNCHES = ROOT / "00-launches"
+from . import workspace
 
 _BLOCK = re.compile(r"^---\s*$\n(.*?)^---\s*$\n", re.MULTILINE | re.DOTALL)
 
@@ -166,7 +165,7 @@ def load_launch(name: str, directory: pathlib.Path | None = None, *,
                 validate: bool = True) -> Launch:
     """The launch called `name`. `validate=False` is for the linter, which
     reports validation errors as findings rather than refusing the launch."""
-    directory = directory or LAUNCHES
+    directory = directory or workspace.root() / "00-launches"
     path = directory / (name if name.endswith(".md") else f"{name}.md")
     if not path.exists():
         raise LaunchError(f"no launch at {path}")
@@ -181,7 +180,7 @@ def load_launch(name: str, directory: pathlib.Path | None = None, *,
 
 
 def launch_paths(directory: pathlib.Path | None = None) -> list[pathlib.Path]:
-    directory = directory or LAUNCHES
+    directory = directory or workspace.root() / "00-launches"
     return [path for path in sorted(directory.glob("*.md"))
             if path.stem.upper() != "README"]
 
