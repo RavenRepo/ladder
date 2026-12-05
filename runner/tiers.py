@@ -9,8 +9,10 @@ Cost is not a scalar, and pretending it is produces confident nonsense
 ------------------------------------------------------------------------
 Three different currencies are in play on this machine:
 
-  dollars   `claude -p` is metered. A dispatch costs $0.047 (haiku) to
-            $0.23 (opus) before the task text is even considered.
+  dollars   `claude -p` on an API key is metered: $0.047 (haiku) to $0.23
+            (opus) a dispatch before the task text is even considered. On a
+            subscription the same figure is the API-equivalent price of the
+            quota spent — see `CLAUDE_CLI_BILLING` and `Tier.billing`.
   quota     kirocc is subscription-backed. A dispatch costs no dollars and
             some unknown fraction of a rate limit you will discover by
             hitting it.
@@ -71,7 +73,8 @@ class Tier:
     surface: str         # must match a Surface.name from substrate.py
     model: str           # the id the surface expects, verbatim
     lane: str            # thin | thick — inherited from the surface
-    family: str          # claude | gpt — the axis a verifier must differ on
+    family: str          # claude | gpt | gemini | deepseek | … — the axis a
+                         # verifier must differ on. See `family_of()`.
     rank: int            # 0 = strongest. Climb order, not quality proof.
     cost: Cost
     note: str = ""
@@ -84,6 +87,62 @@ class Tier:
     # currency differently, and pricing it high to prevent routing would be
     # fudging a measurement to obtain a behaviour.
     verifier_only: bool = False
+    # Whether `cost.usd` is money that leaves an account (`metered`) or the
+    # API-equivalent price of quota a subscription already paid for
+    # (`subscription`). Routing reads both the same way, because quota burn on
+    # every subscription here scales with what the call would have cost at
+    # list price. The run record must NOT read them the same way: summing a
+    # subscription's API-equivalent figure under "metered" reports dollars
+    # that were never charged, and the run record is the meta-review's only
+    # input.
+    billing: str = "metered"
+    # A rung that may serve gate 3 and never gate 2. Gate 2 asks whether each
+    # cited `path:line` EXISTS, which only a verifier holding the repo can
+    # answer; gate 3 is told gates 1 and 2 already established that and judges
+    # the reasoning, which needs only the record. A rung that runs without the
+    # repo (agy, see below) would reject every honest locator at gate 2 as
+    # nonexistent — filed as a quality failure against the generator.
+    judgment_only: bool = False
+
+
+# What `claude -p` bills on this machine. A property of the ACCOUNT, not of
+# the surface, so it is one constant: a Claude subscription (Pro/Max) spends
+# quota, an API key spends dollars, and the same harness reports the same
+# `total_cost_usd` either way. Flip it to "metered" on an API key.
+CLAUDE_CLI_BILLING = "subscription"
+
+# Substrings that name a model's family. Order matters: the first hit wins, and
+# ids like `gpt-oss-120b` must be GPT family even though they are open weights.
+_FAMILY_MARKERS = (
+    ("claude", "claude"), ("gpt", "gpt"), ("gemini", "gemini"),
+    ("deepseek", "deepseek"), ("qwen", "qwen"), ("glm", "glm"),
+    ("kimi", "kimi"), ("minimax", "minimax"), ("grok", "grok"),
+    ("mimo", "mimo"), ("longcat", "longcat"),
+)
+
+
+def family_of(model: str) -> str | None:
+    """The family a model id names, or None when nothing on file matches.
+
+    The single-family surfaces never needed this: everything on `claude-cli`
+    is Claude. The two subscription CLIs added after it are not like that —
+    `agy` serves Claude Opus and Sonnet beside Gemini, and `opencode-go` serves
+    `claude-haiku-5-5` and `gpt-6-luna` beside DeepSeek and Qwen. On those, a
+    rung's family has to follow its model, or a Claude model declared under the
+    surface's "usual" family would pass `counter_family()` as a verifier of
+    Claude work.
+    """
+    lowered = (model or "").lower()
+    for marker, family in _FAMILY_MARKERS:
+        if marker in lowered:
+            return family
+    return None
+
+
+# Surfaces that serve more than one model family behind one binary. Every rung
+# on one of these must carry the family its model id names — see the test
+# named after that defect.
+MULTI_FAMILY_SURFACES = ("kirocc", "agy", "opencode")
 
 
 # --- the ladder, as measured on this machine ------------------------------
@@ -99,25 +158,28 @@ LADDER: tuple[Tier, ...] = (
     # --- thin lane · kirocc · Claude family -------------------------------
     Tier("opus-5", "kirocc", "claude-opus-5[1m]", Lane.THIN, "claude", 0,
          Cost(0.0, 91, 1.50),
-         "1M context. The rung you escalate to, not the one you start on."),
+         "1M context. The rung you escalate to, not the one you start on.",
+         billing="subscription"),
     Tier("opus-4.5", "kirocc", "claude-opus-4.5", Lane.THIN, "claude", 1,
-         Cost(0.0, 91, 1.57)),
+         Cost(0.0, 91, 1.57), billing="subscription"),
     Tier("sonnet-5", "kirocc", "claude-sonnet-5", Lane.THIN, "claude", 2,
-         Cost(0.0, 91, 1.69)),
+         Cost(0.0, 91, 1.69), billing="subscription"),
     Tier("haiku-4.5", "kirocc", "claude-haiku-4.5", Lane.THIN, "claude", 4,
          Cost(0.0, 91, 0.74),
-         "Fastest rung measured. Default first attempt in the thin lane."),
+         "Fastest rung measured. Default first attempt in the thin lane.",
+         billing="subscription"),
 
     # --- thin lane · kirocc · GPT family ----------------------------------
     # These exist for one structural reason: a verifier must not share a
     # family with the generator. See gates/ and docs/principles.md.
     Tier("gpt-5.6-sol", "kirocc", "gpt-5.6-sol", Lane.THIN, "gpt", 2,
          Cost(0.0, 91, 0.75),
-         "Cross-family verifier for Claude-generated work."),
+         "Cross-family verifier for Claude-generated work.",
+         billing="subscription"),
     Tier("gpt-5.6-terra", "kirocc", "gpt-5.6-terra", Lane.THIN, "gpt", 2,
-         Cost(0.0, 91, 0.78)),
+         Cost(0.0, 91, 0.78), billing="subscription"),
     Tier("gpt-5.6-luna", "kirocc", "gpt-5.6-luna", Lane.THIN, "gpt", 3,
-         Cost(0.0, 91, 0.78)),
+         Cost(0.0, 91, 0.78), billing="subscription"),
 
     # --- thick lane · claude -p -------------------------------------------
     # Every rung here pays the same 22.8k harness tax. The dollar figures are
@@ -125,19 +187,23 @@ LADDER: tuple[Tier, ...] = (
     # the floor is what makes routing a classification job here indefensible.
     Tier("cli-opus-4.5", "claude-cli", "claude-opus-4-5", Lane.THICK, "claude", 0,
          Cost(0.2297, 22_804, 8.0),
-         "Measured floor $0.2297 for one word. Reserve for work that earns it."),
+         "Measured floor $0.2297 for one word. Reserve for work that earns it.",
+         billing=CLAUDE_CLI_BILLING),
     Tier("cli-sonnet-4.5", "claude-cli", "claude-sonnet-4-5", Lane.THICK, "claude", 2,
          Cost(0.1000, 22_800, 6.0),
-         "Interpolated usd — not measured. Probe before trusting it."),
+         "Interpolated usd — not measured. Probe before trusting it.",
+         billing=CLAUDE_CLI_BILLING),
     Tier("cli-haiku-4.5", "claude-cli", "claude-haiku-4-5-20251001", Lane.THICK, "claude", 4,
          Cost(0.0468, 22_810, 5.0),
-         "Measured floor $0.0468 for one word: 100% harness, 0% answer."),
+         "Measured floor $0.0468 for one word: 100% harness, 0% answer.",
+         billing=CLAUDE_CLI_BILLING),
 
-    # --- thick lane · copilot · the only non-Claude rung that holds a repo --
-    # This rung exists for the gate, not for the savings. Without it
-    # `counter_family()` returns [] for every thick-lane tier, so gate 2 fails
-    # closed and gate 3 refuses — cross-family verification is impossible in
-    # the lane where the expensive work happens.
+    # --- thick lane · copilot · a router, not a model -----------------------
+    # This rung exists for the gate, not for the savings. It was the thick
+    # lane's first non-Claude rung; before it, `counter_family()` returned []
+    # for every thick tier. agy and opencode have since joined it, and gate 2
+    # prefers the cheaper opencode rungs while they are live — this one is the
+    # repo-holding gate 2 verifier when opencode is not.
     #
     # There is one rung here and it is not a model, for two independent
     # reasons. Copilot meters PREMIUM REQUESTS, one per call, flat across
@@ -173,6 +239,96 @@ LADDER: tuple[Tier, ...] = (
          "is 1 premium request at GitHub's published overage rate, NOT measured "
          "on this account; tokens_in and seconds are measured.",
          verifier_only=True),
+
+    # --- thick lane · agy (Antigravity) · Gemini family, verifier only ------
+    # The first non-Claude rung strong enough to JUDGE thick-lane work. Before
+    # it, gate 3 refused at every thick floor: copilot is rank 5 on purpose, so
+    # `gate: full` sent every thick return to a human.
+    #
+    # Rank 0 is a declaration, not a measurement: Gemini 3.1 Pro is Google's
+    # frontier tier and postdates Opus 4.5, so it is seated as a peer. If the
+    # verifier-accuracy measurements show otherwise, lower it — the
+    # failure mode of a too-generous rank here is a weak judge on strong work,
+    # which is the one configuration gate 3 exists to refuse.
+    #
+    # `verifier_only` because agy cannot be made read-only from the command
+    # line. Measured 2026-10-09: `--mode plan` blocked a shell command and
+    # still wrote a file into its workspace. The only documented guard is a
+    # PreToolUse deny hook in `.agents/hooks.json`, which would mean editing the
+    # target repo or the user's global config. A verifier needs nothing from the
+    # repo — the record is in its prompt — so the adapter runs agy in an empty
+    # throwaway directory and anything it writes is deleted with it. A generator
+    # needs the repo, and there is no safe way to hand it over yet. The same
+    # reason makes it `judgment_only`: gate 2 checks that locators exist.
+    #
+    # agy's JSON reply does not say which model answered, so unlike copilot and
+    # opencode this rung cannot check for a substitution. Accepted risk, named:
+    # if `gemini-3.1-pro-high` were retired and agy fell back to a Claude model,
+    # Claude would judge Claude and nothing here would notice. Re-probe after
+    # any agy update.
+    #
+    # tokens_in and seconds are measured with `--sandbox` from an empty
+    # directory (14,554 / 14,560 tokens; 15.8 s and 18.3 s). usd is NOT
+    # measured — agy reports no price — and is an estimate at Gemini 3 Pro's
+    # published input rate of $2/M tokens. Routing never reads it: the flag
+    # keeps this rung out of generation by construction.
+    Tier("agy-gemini-3.1-pro", "agy", "gemini-3.1-pro-high", Lane.THICK,
+         "gemini", 0, Cost(0.029, 14_554, 17.0),
+         "Peer-strength cross-family judge for claude-cli work. Runs in an "
+         "empty temp directory: a verifier needs its prompt, not the repo.",
+         verifier_only=True, judgment_only=True, billing="subscription"),
+
+    # --- thick lane · opencode (OpenCode Go) · several families -------------
+    # Read-only by construction: the adapter injects a dedicated agent whose
+    # permissions deny every tool except read/glob/grep/list, on a private
+    # `--standalone` server so the user's running opencode service (and its
+    # config) is never reused. Measured 2026-10-09, each layer for a reason:
+    #   - through the service, an unattended `opencode run` wrote a file, ran
+    #     a shell command and called an MCP tool in write mode;
+    #   - standalone with only a top-level deny, a target repo's own
+    #     `opencode.json` granting `agent.build` bash/edit turned both back on;
+    #   - with `--agent ladder-readonly` defined inline, the same hostile repo
+    #     config — even one redefining `ladder-readonly` itself — got read,
+    #     glob and grep and nothing else.
+    #
+    # Denying the tools is also what makes these rungs cheap: the fixed context
+    # fell from 24,481 tokens to 1,205–1,933, because tool schemas and MCP
+    # servers were most of the harness. Still a thick-lane surface, because it
+    # can read the repo, but two orders of magnitude lighter than `claude -p`.
+    # The figure includes ~/.config/opencode/AGENTS.md and any AGENTS.md in the
+    # working directory, so it moves with both — treat it as a band.
+    #
+    # usd is opencode's own per-session `cost`, read from `session export`:
+    # the API-equivalent price Go's quota is accounted in. Ranks are declared,
+    # pessimistically: the two larger models are seated as peers of Haiku, not
+    # above it, so a failed cli-haiku-4.5 attempt still escalates to Sonnet
+    # rather than sideways onto another family's guess; the flashes sit below
+    # everything that generates. Pass rates, not these numbers, decide whether
+    # they earn more.
+    #
+    # These rungs have no web access; claude-cli rungs do (WebSearch,
+    # WebFetch). A capability that needs the web will fail here for tool
+    # reasons, and the policy will learn that as a pass rate — up to
+    # MIN_SAMPLES trials per rung. Give such a launch a claude-cli floor and
+    # expect its exploration to cost those trials, or keep it off this lane's
+    # cheap end until rungs can be filtered by what a capability needs.
+    #
+    # Two flash rungs of different families at the same rank so that a
+    # flash-generated return always has a cross-family peer, and kimi-k3 is
+    # absent because it cost ~9x deepseek-v4-pro and was the slowest measured.
+    Tier("oc-deepseek-v4-pro", "opencode", "opencode-go/deepseek-v4-pro",
+         Lane.THICK, "deepseek", 4, Cost(0.00102, 1_933, 4.4),
+         billing="subscription"),
+    Tier("oc-glm-5.3", "opencode", "opencode-go/glm-5.3",
+         Lane.THICK, "glm", 4, Cost(0.00103, 1_205, 3.6),
+         billing="subscription"),
+    Tier("oc-qwen3.8-flash", "opencode", "opencode-go/qwen3.8-flash",
+         Lane.THICK, "qwen", 5, Cost(0.00034, 1_930, 4.3),
+         billing="subscription"),
+    Tier("oc-deepseek-v4-flash", "opencode", "opencode-go/deepseek-v4-flash",
+         Lane.THICK, "deepseek", 5, Cost(0.00020, 1_349, 3.7),
+         "Cheapest thick rung measured: $0.0002 and 1,349 tokens for one word.",
+         billing="subscription"),
 )
 
 BY_NAME = {tier.name: tier for tier in LADDER}

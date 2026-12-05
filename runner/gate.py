@@ -335,21 +335,38 @@ class ModelVerifier:
         self.stage = stage
         self.timeout = timeout
         self.available = available
+        # Every verifier dispatch spends, and AGENTS.md invariant 6 says it
+        # appears in the run record. The loop drains this after each gate.
+        self.spent: list[Return] = []
+
+    def drain(self) -> list[Return]:
+        spent, self.spent = self.spent, []
+        return spent
 
     def pick(self, generator_tier: str) -> str | None:
         """Choose the verifier rung for work generated on `generator_tier`.
 
         Stage 2 takes the cheapest rung of the other family — checkable claims
-        do not need strength. Stage 3 takes a peer-or-stronger one, because
-        judgment does.
+        do not need strength. Stage 3 takes the cheapest peer-or-stronger one,
+        because judgment does.
+
+        "Cheapest" is by measured cost, with rank breaking ties. It used to be
+        rank alone, which while the thick lane held one non-Claude rung was the
+        same thing. With several it is not: rank ties were broken by LADDER
+        order, so a $0.0002 opencode return was judged by a $0.23 `claude -p`
+        call when a $0.03 peer of the same rank was live.
         """
         candidates = counter_family(generator_tier)
         if self.available is not None:
             candidates = [t for t in candidates if t.surface in self.available]
+        if self.stage == CHECKABLE:
+            candidates = [t for t in candidates if not t.judgment_only]
+            if not candidates:
+                return None
+            return min(candidates,
+                       key=lambda t: (t.cost.objective(), -t.rank)).name
         if not candidates:
             return None
-        if self.stage == CHECKABLE:
-            return max(candidates, key=lambda t: t.rank).name
 
         here = BY_NAME[generator_tier]
         strong = [t for t in candidates if t.rank <= here.rank]
@@ -369,7 +386,9 @@ class ModelVerifier:
         # Returning None routes the record to the human queue instead. That is
         # the correct answer: when the strongest rung you have produces work,
         # nothing you own can judge it, and a person has to.
-        return strong[0].name if strong else None
+        if not strong:
+            return None
+        return min(strong, key=lambda t: (t.cost.objective(), t.rank)).name
 
     def __call__(self, ret: Return, *, constraints: str = "",
                  task: str = "") -> tuple[bool, list[str], bool, str | None]:
@@ -400,9 +419,11 @@ class ModelVerifier:
                       + json.dumps(ret.record, indent=2))
 
         probe = Work(capability=f"gate:{self.stage}", instance=ret.work.instance,
-                     prompt="", tier=tier)
+                     prompt="", tier=tier,
+                     checking_family=BY_NAME[ret.work.tier].family)
         dispatcher = for_tier(tier, timeout=self.timeout, concurrency=1)
         results = dispatcher.run([(probe, prompt)])
+        self.spent.extend(results)
         if not results:
             # The dispatcher came back empty: the verifier never answered.
             return VerifierResult(False, ["verifier returned nothing"], True, tier,

@@ -63,6 +63,13 @@ class Launch:
             errors.append(f"gate must be script, checkable or full, got {self.gate!r}")
         if self.floor_tier not in BY_NAME:
             errors.append(f"floor_tier {self.floor_tier!r} is not a rung on the ladder")
+        elif BY_NAME[self.floor_tier].verifier_only:
+            # Policy falls back to the floor when it has no history, so a
+            # verifier-only floor would be routed work on its first dispatch —
+            # the one thing the flag exists to prevent.
+            errors.append(
+                f"floor_tier {self.floor_tier!r} is a verifier-only rung and "
+                "may never generate work")
         elif BY_NAME[self.floor_tier].lane != self.lane:
             errors.append(
                 f"floor_tier {self.floor_tier!r} is in the "

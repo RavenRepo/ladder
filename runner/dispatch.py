@@ -1,12 +1,20 @@
 """Dispatch: send one unit of work to one rung, get a record back.
 
-Three adapters, and the difference between the first two is the whole reason
-this workspace exists.
+Five live adapters and a mock. The difference between the first two is the
+whole reason this workspace exists; the other three exist so that work in the
+thick lane has someone of a different family to check it, and somewhere cheaper
+than `claude -p` to run.
 
   thin   `KiroccDispatcher` — one HTTP POST to the local Anthropic-compatible
          proxy. ~91 tokens of overhead. No tools, no filesystem, no repo.
   thick  `ClaudeCliDispatcher` — one `claude -p` subprocess. ~22,800 tokens of
          overhead before your prompt is read. Tools, filesystem, repo context.
+  thick  `CopilotDispatcher` — GitHub's router. Verifier only: it picks the model.
+  thick  `AgyDispatcher` — Antigravity, Gemini family. Verifier only: it cannot
+         be made read-only, so it runs in an empty throwaway directory.
+  thick  `OpencodeDispatcher` — OpenCode Go, several families, read-only by
+         injected config. ~1.3k tokens of overhead: thick in what it can do,
+         nearly thin in what it costs.
   mock   `MockDispatcher` — synthetic returns with a deliberate defect rate, so
          the gate, the retry, the escalation and the policy can all be
          exercised end to end without spending anything.
@@ -21,6 +29,7 @@ from __future__ import annotations
 import concurrent.futures
 import dataclasses
 import json
+import os
 import pathlib
 import random
 import re
@@ -31,8 +40,9 @@ import time
 import urllib.error
 import urllib.request
 
-from .substrate import KIROCC_BASE, _event, _jsonl
-from .tiers import BY_NAME, Tier
+from .substrate import (KIROCC_BASE, OPENCODE_AGENT, OPENCODE_READONLY_CONFIG,
+                        _event, _jsonl)
+from .tiers import BY_NAME, Tier, family_of
 
 _FENCE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL)
 _BARE = re.compile(r"(\{.*\})", re.DOTALL)
@@ -64,6 +74,10 @@ class Work:
     attempt: int = 1
     failure_reason: str | None = None
     exploring: bool = False
+    # Set on a verifier's dispatch: the family of the rung whose work it is
+    # checking. A surface whose router picks the model (copilot) can only tell
+    # "same family" from what came back, so it needs to know what to compare.
+    checking_family: str | None = None
 
 
 @dataclasses.dataclass
@@ -180,7 +194,7 @@ def extract_json(text: str) -> dict | None:
 
 
 def build_prompt(work: Work, *, skill: str, constraints: str,
-                 schema_block: str, lane: str) -> str:
+                 schema_block: str, lane: str, surface: str | None = None) -> str:
     """Assemble the prompt. Procedure from files, never from the caller's head.
 
     A prompt is a sample of intent; a file is the intent itself. SKILL.md and
@@ -188,7 +202,11 @@ def build_prompt(work: Work, *, skill: str, constraints: str,
     diff someone reviews, not a string someone retyped.
     """
     parts = []
-    if lane == "thick":
+    # The deferred-tool note describes Claude Code and nothing else. Sent to an
+    # opencode agent it is an instruction to call a tool that does not exist
+    # there, and a reply spent on that comes back malformed — which counts
+    # against the rung and is never retried.
+    if lane == "thick" and surface in (None, "claude-cli"):
         parts.append(DEFERRED_TOOL_NOTE)
     parts += [
         "# CONSTRAINTS — these override everything below",
@@ -342,7 +360,8 @@ class ClaudeCliDispatcher:
         try:
             proc = subprocess.run(self._command(prompt, tier.model),
                                   capture_output=True, text=True,
-                                  timeout=self.timeout, cwd=self.cwd)
+                                  timeout=self.timeout, cwd=self.cwd,
+                                  stdin=subprocess.DEVNULL)
         except subprocess.TimeoutExpired:
             return Return(work, None, "", False, f"timed out after {self.timeout}s",
                           time.monotonic() - started, transport_error=True)
@@ -478,11 +497,12 @@ COPILOT_DENIED = ["shell", "write"]
 
 
 class CopilotDispatcher:
-    """GitHub Copilot CLI in print mode. The thick lane's non-Claude family.
+    """GitHub Copilot CLI in print mode. A router, used only to verify.
 
-    It exists so that thick-lane work has a verifier at all. Every `claude-cli`
-    rung is family `claude`, so before this surface `counter_family()` returned
-    [] in that lane and the gate had nothing admissible to check with.
+    It was the thick lane's first non-Claude surface: before it, every thick
+    rung was family `claude` and `counter_family()` returned [] there. agy and
+    opencode have since joined it; it remains the repo-holding gate 2 verifier
+    whenever opencode is not live.
 
     Two things about this adapter are deliberate and worth not undoing.
 
@@ -560,6 +580,7 @@ class CopilotDispatcher:
                     self._command(prompt, usage_path),
                     capture_output=True, text=True,
                     timeout=self.timeout, cwd=self.cwd,
+                    stdin=subprocess.DEVNULL,
                 )
             except subprocess.TimeoutExpired:
                 return Return(work, None, "", False,
@@ -607,7 +628,13 @@ class CopilotDispatcher:
         # source of truth.
         resolved = _event(events, "session.auto_mode_resolved") or {}
         answered = _answer_model(events) or resolved.get("chosenModel")
-        if not answered or _is_claude_family(answered):
+        # Claude is refused always, for the reason above. The family of the
+        # work being checked is refused too: the thick lane now generates on
+        # DeepSeek, GLM and Qwen, and the router reaches GPT, so the day a GPT
+        # rung generates, "not Claude" stops being the whole of "not the same".
+        same = (work.checking_family is not None
+                and family_of(answered or "") == work.checking_family)
+        if not answered or _is_claude_family(answered) or same:
             # Fails closed on BOTH branches, and they are one branch on
             # purpose. This rung is admissible as a thick-lane verifier for
             # exactly one reason: it is not the family it is checking. A return
@@ -615,9 +642,13 @@ class CopilotDispatcher:
             # model cannot be read leaves it unestablished. Accepting the
             # second while refusing the first would mean the guard protecting
             # the entire gate no-ops the moment an event is missing.
-            why = (f"copilot routed to {answered!r}, which is Claude family"
-                   if answered else
-                   "copilot did not report which model answered")
+            if not answered:
+                why = "copilot did not report which model answered"
+            elif same:
+                why = (f"copilot routed to {answered!r}, the same family as "
+                       f"the work it was checking")
+            else:
+                why = f"copilot routed to {answered!r}, which is Claude family"
             return Return(work, None, proc.stdout, False,
                           f"{why}. This rung is admissible as a cross-family "
                           f"verifier only while neither is true, so the return "
@@ -637,10 +668,273 @@ class CopilotDispatcher:
         return _pool(self._one, works, self.concurrency)
 
 
+class AgyDispatcher:
+    """Antigravity CLI in print mode. Gemini family, verifier rungs only.
+
+    It is the thick lane's peer-strength judge of Claude work, and it is held
+    to that one job because agy has no command-line switch that makes it
+    read-only: measured 2026-10-09, `--mode plan` refused a shell command and
+    wrote the file anyway. So the adapter never gives it the repo. Every call
+    runs in a fresh empty directory that is deleted on return, with
+    `--sandbox` on its terminal, and a verifier loses nothing by it — the
+    record, constraints and task it judges are all in the prompt.
+
+    The refusal below for a rung that is not `verifier_only` is the second
+    lock on the same door: flipping the flag in tiers.py would otherwise route
+    generation into an empty directory, where an agent asked about a repo it
+    cannot see answers anyway.
+    """
+
+    name = "agy"
+    lane = "thick"
+
+    def __init__(self, concurrency: int = 2, timeout: int = 600, **_):
+        # `cwd` is accepted and ignored on purpose: see the class docstring.
+        self.concurrency = concurrency
+        self.timeout = timeout
+
+    def _command(self, prompt: str, model: str) -> list[str]:
+        return ["agy", "-p", prompt, "--output-format", "json",
+                "--model", model, "--sandbox"]
+
+    def _one(self, work: Work, prompt: str) -> Return:
+        tier: Tier = BY_NAME[work.tier]
+        if not tier.verifier_only:
+            return Return(work, None, "", False,
+                          f"{tier.name} is on agy, which runs without the repo "
+                          f"because it cannot be made read-only. Only verifier "
+                          f"rungs may use it.", 0.0, inadmissible=True)
+        if shutil.which("agy") is None:
+            return Return(work, None, "", False, "the `agy` CLI is not on PATH",
+                          0.0, transport_error=True)
+        started = time.monotonic()
+        try:
+            # A failed cleanup — an agy child still writing as it exits —
+            # must not turn a completed, paid-for answer into a transport
+            # failure on the way out of this block.
+            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as empty:
+                proc = subprocess.run(
+                    self._command(prompt, tier.model), capture_output=True,
+                    text=True, timeout=self.timeout, cwd=empty,
+                    stdin=subprocess.DEVNULL)
+        except subprocess.TimeoutExpired:
+            return Return(work, None, "", False,
+                          f"agy timed out after {self.timeout}s",
+                          time.monotonic() - started, transport_error=True)
+        except Exception as exc:                              # noqa: BLE001
+            return Return(work, None, "", False, f"{type(exc).__name__}: {exc}",
+                          time.monotonic() - started, transport_error=True)
+
+        seconds = time.monotonic() - started
+        try:
+            envelope = json.loads(proc.stdout)
+        except json.JSONDecodeError:
+            envelope = None
+        if not isinstance(envelope, dict):
+            return Return(work, None, proc.stdout, False,
+                          f"agy did not return a json object (exit "
+                          f"{proc.returncode}): {proc.stderr.strip()[:200]}",
+                          seconds, transport_error=True)
+        usage = envelope.get("usage")
+        usage = usage if isinstance(usage, dict) else {}
+        tokens_in = _as_int(usage.get("input_tokens")) + _as_int(
+            usage.get("cache_read_tokens"))
+        # agy reports no price. Zero here is "not reported", and tokens_in is
+        # the figure the run record can stand behind.
+        if envelope.get("status") != "SUCCESS":
+            return Return(work, None, proc.stdout, False,
+                          f"agy status {envelope.get('status')!r}",
+                          seconds, 0.0, tokens_in, transport_error=True)
+
+        text = envelope.get("response") or ""
+        record = extract_json(text)
+        if record is None:
+            return Return(work, None, text, False, "no json object in the reply",
+                          seconds, 0.0, tokens_in)
+        return Return(work, record, text, True, None, seconds, 0.0, tokens_in)
+
+    def run(self, works: list[tuple[Work, str]]) -> list[Return]:
+        return _pool(self._one, works, self.concurrency)
+
+
+def _as_int(value) -> int:
+    return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+
+def _opencode_answer(events: list[dict]) -> str:
+    """The text of the FINAL step, and nothing from any step before it.
+
+    opencode streams one `text` event per part, grouped into steps by
+    `step_start`. Earlier steps' text is narration on the way to a tool call.
+    An earlier version kept the last step that said anything, so a final step
+    that died on a 429 handed back the narration before it — a JSON-shaped
+    aside became the record, and an outage was filed as a quality failure.
+    An empty final step means no answer, which is what it is.
+    """
+    answer = ""
+    for event in events:
+        kind = event.get("type")
+        if kind == "step_start":
+            answer = ""
+        elif kind == "text":
+            part = event.get("part")
+            text = part.get("text") if isinstance(part, dict) else None
+            answer += text if isinstance(text, str) else ""
+    return answer
+
+
+def _error_after_answer(events: list[dict]) -> dict | None:
+    """The last `error` event, if nothing was said after it."""
+    last_error = None
+    for event in events:
+        if event.get("type") == "error":
+            last_error = event
+        elif event.get("type") == "text":
+            last_error = None
+    return last_error
+
+
+class OpencodeDispatcher:
+    """OpenCode Go through `opencode run`. Read-only, several model families.
+
+    Three things about this adapter are measured rather than assumed, and each
+    is a way the surface went wrong before it was in place.
+
+    **Read-only is injected, on a private server, as its own agent.**
+    `opencode run` normally attaches to the user's background service, which
+    loaded its config at start — so OPENCODE_CONFIG_CONTENT is silently ignored
+    there, and an unattended dispatch had write, shell and the user's MCP
+    servers. On `--standalone` the injected config is read, but a top-level
+    deny alone was undone by the target repo's own `opencode.json`; the
+    dedicated agent in OPENCODE_READONLY_CONFIG was not. Only read, glob, grep
+    and list remain. `ladder probe` re-checks that by asking for a write.
+
+    **stdin is closed.** With stdin inherited from a non-terminal parent,
+    `opencode run` waits on it and never answers. That is a timeout, filed as
+    transport, which is excluded from the pass rate — so the surface would
+    have looked dead rather than wrong.
+
+    **Usage and the answering model come from `session export`.** The event
+    stream does not reliably carry a final `step_finish`, so the spend has to
+    be read from the session afterwards. Doing that also yields the model id
+    that answered, which is checked against the rung's family: the model is
+    pinned with `-m`, but opencode-go serves Claude and GPT models too, and a
+    substitution would be same-family verification under a cross-family name.
+    """
+
+    name = "opencode"
+    lane = "thick"
+
+    def __init__(self, concurrency: int = 4, timeout: int = 600,
+                 cwd: str | None = None, **_):
+        self.concurrency = concurrency
+        self.timeout = timeout
+        self.cwd = cwd
+
+    @staticmethod
+    def _env() -> dict:
+        return {**os.environ, "OPENCODE_CONFIG_CONTENT": OPENCODE_READONLY_CONFIG}
+
+    def _command(self, prompt: str, model: str, title: str) -> list[str]:
+        return ["opencode", "run", "--standalone", "--agent", OPENCODE_AGENT,
+                "-m", model, "--format", "json", "--title", title, prompt]
+
+    def _export(self, session: str) -> dict:
+        try:
+            proc = subprocess.run(
+                ["opencode", "session", "export", session, "--standalone"],
+                capture_output=True, text=True, timeout=120, cwd=self.cwd,
+                stdin=subprocess.DEVNULL, env=self._env())
+            loaded = json.loads(proc.stdout)
+        except Exception:                                     # noqa: BLE001
+            return {}
+        info = loaded.get("info") if isinstance(loaded, dict) else None
+        return info if isinstance(info, dict) else {}
+
+    def _one(self, work: Work, prompt: str) -> Return:
+        tier: Tier = BY_NAME[work.tier]
+        if shutil.which("opencode") is None:
+            return Return(work, None, "", False, "the `opencode` CLI is not on PATH",
+                          0.0, transport_error=True)
+        started = time.monotonic()
+        try:
+            proc = subprocess.run(
+                self._command(prompt, tier.model, f"ladder:{work.capability}"),
+                capture_output=True, text=True, timeout=self.timeout,
+                cwd=self.cwd, stdin=subprocess.DEVNULL, env=self._env())
+        except subprocess.TimeoutExpired:
+            return Return(work, None, "", False,
+                          f"opencode timed out after {self.timeout}s",
+                          time.monotonic() - started, transport_error=True)
+        except Exception as exc:                              # noqa: BLE001
+            return Return(work, None, "", False, f"{type(exc).__name__}: {exc}",
+                          time.monotonic() - started, transport_error=True)
+
+        seconds = time.monotonic() - started
+        events = _jsonl(proc.stdout)
+        session = next((e.get("sessionID") for e in events if e.get("sessionID")),
+                       None)
+        # Read the spend before any early return — AGENTS.md invariant 6. A
+        # session exists only if the model was reached, so this costs nothing
+        # on the failures that spent nothing.
+        info = self._export(session) if session else {}
+        tokens = info.get("tokens") if isinstance(info.get("tokens"), dict) else {}
+        cache = tokens.get("cache") if isinstance(tokens.get("cache"), dict) else {}
+        tokens_in = (_as_int(tokens.get("input")) + _as_int(cache.get("read"))
+                     + _as_int(cache.get("write")))
+        cost = info.get("cost")
+        cost = float(cost) if isinstance(cost, (int, float)) else 0.0
+        # The model was reached but the spend could not be read. Say so in the
+        # record rather than let a zero pass for "free".
+        unknown = (" (spend unknown: session export failed)"
+                   if session and not info else "")
+
+        text = _opencode_answer(events)
+        error = _error_after_answer(events)
+        if error is not None or (not text.strip() and proc.returncode != 0):
+            # An error with nothing said after it means the model never got
+            # to answer, whatever an earlier step narrated. Transport, so it
+            # stays out of the pass rate.
+            detail = (json.dumps(error)[:200] if error is not None
+                      else proc.stderr.strip()[:200])
+            return Return(work, None, proc.stdout, False,
+                          f"opencode did not answer (exit {proc.returncode}): "
+                          f"{detail}{unknown}", seconds, cost, tokens_in,
+                          transport_error=True)
+
+        # The model is pinned, so an unreadable id is NOT refused the way
+        # copilot's is: there, the router chose and the id is the only evidence
+        # of what answered; here we chose. A READABLE id of the wrong family is
+        # refused, because that is a substitution and nothing else explains it.
+        model = info.get("model")
+        answered = model.get("id") if isinstance(model, dict) else None
+        answered = answered if isinstance(answered, str) else None
+        if answered and family_of(answered) != tier.family:
+            return Return(work, None, proc.stdout, False,
+                          f"opencode answered from {answered!r}, which is "
+                          f"{family_of(answered)!r} family, on a rung declared "
+                          f"{tier.family!r}. Recording it would file one family's "
+                          f"work under another's name.",
+                          seconds, cost, tokens_in, inadmissible=True)
+
+        record = extract_json(text)
+        if record is None:
+            return Return(work, None, text, False,
+                          f"no json object in the reply{unknown}",
+                          seconds, cost, tokens_in)
+        return Return(work, record, text, True, unknown.strip() or None,
+                      seconds, cost, tokens_in)
+
+    def run(self, works: list[tuple[Work, str]]) -> list[Return]:
+        return _pool(self._one, works, self.concurrency)
+
+
 DISPATCHERS = {
     "kirocc": KiroccDispatcher,
     "claude-cli": ClaudeCliDispatcher,
     "copilot": CopilotDispatcher,
+    "agy": AgyDispatcher,
+    "opencode": OpencodeDispatcher,
     "mock": MockDispatcher,
 }
 

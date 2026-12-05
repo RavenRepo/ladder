@@ -249,9 +249,11 @@ class TestCopilotSurface(unittest.TestCase):
 
     def test_a_verifier_only_rung_is_still_admissible_as_a_verifier(self):
         """The flag must keep it out of generation WITHOUT taking away the one
-        thing it was added for."""
-        self.assertEqual(ModelVerifier(CHECKABLE).pick("cli-opus-4.5"),
-                         "copilot-auto")
+        thing it was added for. Gate 2 prefers the cheaper opencode rungs when
+        they are live; with them down, copilot is the repo-holding verifier."""
+        self.assertEqual(
+            ModelVerifier(CHECKABLE, available={"claude-cli", "copilot", "agy"})
+            .pick("cli-opus-4.5"), "copilot-auto")
 
     def test_no_escalation_path_climbs_onto_a_verifier_only_rung(self):
         """Escalation is the other door into generation."""
@@ -393,9 +395,12 @@ class TestCopilotSurface(unittest.TestCase):
 
     def test_the_copilot_rung_can_never_serve_gate_3(self):
         """Its model is decided per dispatch by someone else's router. Gate 3
-        refuses rather than seating a judge you cannot name in advance."""
-        for generator in ("cli-opus-4.5", "cli-sonnet-4.5", "cli-haiku-4.5"):
-            self.assertIsNone(ModelVerifier(JUDGMENT).pick(generator))
+        refuses rather than seating a judge you cannot name in advance — so
+        even with every thick surface live, whatever gate 3 picks, it is never
+        this rung."""
+        for tier in tiers.in_lane("thick"):
+            self.assertNotEqual(ModelVerifier(JUDGMENT).pick(tier.name),
+                                "copilot-auto", tier.name)
 
     def test_the_premium_request_is_priced_not_discarded(self):
         """Copilot meters premium requests, not dollars. Recording zero would
@@ -612,6 +617,29 @@ class TestLint(unittest.TestCase):
             "max_dispatches: 20\n---\n\n## prompt\n\nDo {{instance}}.\n\n"
             "## return\n\n{ret}\n\n## instances\n\n- alpha\n")
 
+    def _health(self, surfaces):
+        """Point the linter at a health file that says exactly `surfaces`.
+
+        None means no file at all, which the linter reads as "nothing probed,
+        assume everything" — the state of a fresh clone. Without this the
+        result of a lint test depends on whatever the last real `ladder probe`
+        on this machine happened to find.
+        """
+        import contextlib, json as _json, tempfile as _tf
+        from runner import substrate as _sub
+
+        @contextlib.contextmanager
+        def patched():
+            with _tf.TemporaryDirectory() as tmp:
+                health = pathlib.Path(tmp) / "substrate.json"
+                if surfaces is not None:
+                    health.write_text(_json.dumps({"checked": "now", "surfaces": [
+                        {"name": name, "available": live}
+                        for name, live in surfaces.items()]}))
+                with unittest.mock.patch.object(_sub, "HEALTH", health):
+                    yield
+        return patched()
+
     def test_a_launch_whose_own_example_fails_gate_1_is_caught(self):
         """The defect that cost the first live run: a launch asking for
         evidence its own gate rejects."""
@@ -635,22 +663,23 @@ class TestLint(unittest.TestCase):
 
     def test_gate_3_with_no_peer_or_stronger_judge_is_caught(self):
         """`gate: full` at a floor with no peer-or-stronger rung of another
-        family sends every return to a human. The thick lane's only non-Claude
-        rung is `copilot-auto` at rank 5, so a cli-sonnet-4.5 floor (rank 2)
-        has a gate 2 verifier and no gate 3 judge — and a check that only asked
-        whether ANY counter-family rung exists would report this launch clean.
+        family sends every return to a human. opus-4.5 (rank 1) in the thin
+        lane has gpt rungs at rank 2 and 3 only: a gate 2 verifier and no gate 3
+        judge — and a check that only asked whether ANY counter-family rung
+        exists would report this launch clean.
 
-        Named for gate 3 because that is the branch it exercises: no tier in
-        LADDER has an empty `counter_family()` any more, so the gate 2 branch
-        is unreachable from a real ladder and a test claiming to cover it would
-        be claiming coverage it does not have. The assertion names the gate 3
-        message specifically rather than the substring both messages share."""
+        It used to be exercised at a thick floor. That stopped being possible
+        when agy-gemini-3.1-pro gave the thick lane a rank-0 judge, which is
+        the point of that rung, so the rule is now pinned where it still
+        bites. The assertion names the gate 3 message specifically rather than
+        the substring both messages share."""
         from runner.lint import lint
         text = self.HEAD.format(
-            lane="thick", floor="cli-sonnet-4.5", gate="full", attempts=1,
+            lane="thin", floor="opus-4.5", gate="full", attempts=1,
             ret='{"capability":"probe","instance":"x","claims":'
                 '[{"statement":"s","evidence":"src/a.py:1"}]}')
-        findings = lint(self._launch(text))
+        with self._health(None):
+            findings = lint(self._launch(text))
         self.assertTrue(any("gate 3 refuses" in f for f in findings), findings)
         self.assertFalse(any("fail closed at gate 2" in f for f in findings),
                          findings)
@@ -705,21 +734,29 @@ class TestLint(unittest.TestCase):
         findings = lint(self._launch(text))
         self.assertFalse([f for f in findings if "model family" in f], findings)
 
-    def test_gate_full_in_the_thick_lane_is_flagged_at_every_floor(self):
-        """The thick lane's only non-Claude rung is copilot, whose model is
-        chosen per dispatch by someone else's router. It is rank 5 on purpose,
-        so no thick floor has a peer-or-stronger judge and `gate: full` there
-        still sends every return to a human. The linter has to say so before
-        the run, not after."""
+    def test_thick_gate_full_hangs_on_the_agy_judge_and_lint_says_so(self):
+        """agy-gemini-3.1-pro is the thick lane's only non-Claude rung at rank
+        0, so it is the only admissible gate 3 judge for cli-opus-4.5 and
+        cli-sonnet-4.5. With agy live, `gate: full` there lints clean; with agy
+        dead, every return would go to a human, and the cheapest check in the
+        workspace has to say so before a run spends anything. copilot and the
+        opencode rungs being live must not hide it — they are all weaker."""
         from runner.lint import lint
-        for floor in ("cli-opus-4.5", "cli-sonnet-4.5", "cli-haiku-4.5"):
+        everything_but_agy = {"claude-cli": True, "copilot": True,
+                              "opencode": True, "agy": False}
+        for floor in ("cli-opus-4.5", "cli-sonnet-4.5"):
             text = self.HEAD.format(
                 lane="thick", floor=floor, gate="full", attempts=1,
                 ret='{"capability":"probe","instance":"x","claims":'
                     '[{"statement":"s","evidence":"src/a.py:1"}]}')
-            findings = lint(self._launch(text))
-            self.assertTrue([f for f in findings if "model family" in f],
-                            f"{floor}: {findings}")
+            with self._health({**everything_but_agy, "agy": True}):
+                clean = lint(self._launch(text))
+            with self._health(everything_but_agy):
+                flagged = lint(self._launch(text))
+            self.assertFalse([f for f in clean if "model family" in f],
+                             f"{floor}: {clean}")
+            self.assertTrue([f for f in flagged if "gate 3 refuses" in f],
+                            f"{floor}: {flagged}")
 
     def test_the_shipped_launch_lints_clean(self):
         from runner.launch import load_launch
@@ -1010,6 +1047,370 @@ class TestCleanKeepsDocumentation(unittest.TestCase):
         from runner.workspace import clean
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(clean(pathlib.Path(tmp)), [])
+
+
+
+class TestSubscriptionSurfaces(unittest.TestCase):
+    """agy and opencode: what each one did before its adapter stopped it."""
+
+    def _proc(self, stdout="", returncode=0):
+        import types
+        return types.SimpleNamespace(stdout=stdout, stderr="",
+                                     returncode=returncode)
+
+    # --- the ladder -------------------------------------------------------
+
+    def test_a_rung_on_a_multi_family_surface_carries_its_models_family(self):
+        """agy serves Claude Opus beside Gemini; opencode-go serves
+        claude-haiku-5-5 and gpt-6-luna beside DeepSeek. A Claude model declared
+        under the surface's usual family would pass counter_family() as a
+        verifier of Claude work: same-family verification under a
+        cross-family name."""
+        for tier in tiers.LADDER:
+            if tier.surface in tiers.MULTI_FAMILY_SURFACES:
+                self.assertEqual(tiers.family_of(tier.model), tier.family,
+                                 f"{tier.name} ({tier.model})")
+
+    def test_every_claude_cli_rung_has_a_peer_judge(self):
+        """The reason agy is on the ladder. Before it, gate 3 refused at every
+        thick floor and `gate: full` there was a route to the human queue."""
+        for name in ("cli-opus-4.5", "cli-sonnet-4.5", "cli-haiku-4.5"):
+            judge = ModelVerifier(JUDGMENT).pick(name)
+            self.assertIsNotNone(judge, name)
+            self.assertNotEqual(tiers.BY_NAME[judge].family, "claude")
+            self.assertLessEqual(tiers.BY_NAME[judge].rank,
+                                 tiers.BY_NAME[name].rank)
+
+    def test_agy_rungs_stay_verifier_only(self):
+        """agy has no switch that makes it read-only — `--mode plan` refused a
+        shell command and wrote the file anyway. Until a write guard exists,
+        an agy rung that generated would either hold the repo writable or run
+        without it."""
+        for tier in tiers.LADDER:
+            if tier.surface == "agy":
+                self.assertTrue(tier.verifier_only, tier.name)
+
+    def test_agy_refuses_a_generating_rung_without_spawning(self):
+        """The second lock on the same door, for the day someone flips the
+        flag: the adapter refuses, and refuses before anything runs."""
+        import dataclasses as _dc
+        from unittest import mock
+        rogue = _dc.replace(tiers.BY_NAME["agy-gemini-3.1-pro"],
+                            name="agy-rogue", verifier_only=False)
+        with mock.patch.dict(tiers.BY_NAME, {"agy-rogue": rogue}), \
+             mock.patch.object(dispatch_mod.subprocess, "run") as run:
+            ret = dispatch_mod.AgyDispatcher()._one(
+                Work("c", "i", "p", "agy-rogue"), "p")
+        run.assert_not_called()
+        self.assertTrue(ret.inadmissible)
+        self.assertFalse(ret.transport_error)
+
+    def test_agy_never_sees_the_repo(self):
+        """It runs in a fresh empty directory that is gone when it returns, so
+        a write it was never supposed to make has nowhere to land."""
+        import json, os
+        from unittest import mock
+        seen = {}
+
+        def fake_run(argv, **kwargs):
+            seen.update(kwargs, listing=os.listdir(kwargs["cwd"]))
+            return self._proc(json.dumps({
+                "status": "SUCCESS", "response": '{"ok": true}',
+                "usage": {"input_tokens": 14_000, "cache_read_tokens": 500}}))
+
+        with mock.patch.object(dispatch_mod.shutil, "which", return_value="/x/agy"), \
+             mock.patch.object(dispatch_mod.subprocess, "run", side_effect=fake_run):
+            ret = dispatch_mod.AgyDispatcher(cwd=os.getcwd())._one(
+                Work("gate:judgment", "i", "", "agy-gemini-3.1-pro"), "p")
+        self.assertTrue(ret.ok, ret.error)
+        self.assertEqual(ret.record, {"ok": True})
+        self.assertEqual(ret.tokens_in, 14_500)
+        self.assertEqual(seen["listing"], [])
+        self.assertNotEqual(os.path.realpath(seen["cwd"]),
+                            os.path.realpath(os.getcwd()))
+        self.assertFalse(os.path.exists(seen["cwd"]))
+
+    def test_no_subscription_cli_inherits_stdin(self):
+        """`opencode run` with stdin inherited from a non-terminal parent waits
+        on it and never answers. That is a timeout, filed as transport and
+        excluded from the pass rate: the surface looks dead, not wrong — which
+        is how it was recorded in docs/principles.md §4."""
+        import json, subprocess
+        from unittest import mock
+        calls = []
+
+        def fake_run(argv, **kwargs):
+            calls.append((argv[0], kwargs.get("stdin")))
+            if argv[0] == "agy":
+                return self._proc(json.dumps({"status": "SUCCESS",
+                                              "response": "{}", "usage": {}}))
+            return self._proc("")
+
+        with mock.patch.object(dispatch_mod.shutil, "which", return_value="/x"), \
+             mock.patch.object(dispatch_mod.subprocess, "run", side_effect=fake_run):
+            dispatch_mod.AgyDispatcher()._one(
+                Work("c", "i", "p", "agy-gemini-3.1-pro"), "p")
+            dispatch_mod.OpencodeDispatcher()._one(
+                Work("c", "i", "p", "oc-deepseek-v4-flash"), "p")
+            dispatch_mod.ClaudeCliDispatcher()._one(
+                Work("c", "i", "p", "cli-haiku-4.5"), "p")
+            dispatch_mod.CopilotDispatcher()._one(
+                Work("c", "i", "p", "copilot-auto"), "p")
+        self.assertEqual({binary for binary, _ in calls},
+                         {"agy", "opencode", "claude", "copilot"})
+        for binary, stdin in calls:
+            self.assertEqual(stdin, subprocess.DEVNULL, binary)
+
+    # --- opencode -----------------------------------------------------------
+
+    def _opencode(self, stdout, export, tier="oc-deepseek-v4-flash"):
+        import json
+        from unittest import mock
+        calls = []
+
+        def fake_run(argv, **kwargs):
+            calls.append((argv, kwargs))
+            if argv[1:3] == ["session", "export"]:
+                return self._proc(json.dumps(export))
+            return self._proc(stdout)
+
+        with mock.patch.object(dispatch_mod.shutil, "which", return_value="/x"), \
+             mock.patch.object(dispatch_mod.subprocess, "run", side_effect=fake_run):
+            ret = dispatch_mod.OpencodeDispatcher()._one(Work("c", "i", "p", tier), "p")
+        return ret, calls
+
+    @staticmethod
+    def _stream(*steps):
+        import json
+        rows = []
+        for texts in steps:
+            rows.append({"type": "step_start", "sessionID": "ses_1", "part": {}})
+            rows += [{"type": "text", "sessionID": "ses_1", "part": {"text": t}}
+                     for t in texts]
+        return "\n".join(json.dumps(r) for r in rows)
+
+    @staticmethod
+    def _export(model="deepseek-v4-flash", cost=0.0002):
+        return {"info": {"model": {"id": model}, "cost": cost,
+                         "tokens": {"input": 6, "cache": {"read": 0, "write": 1343}}}}
+
+    def test_opencode_runs_read_only_on_a_private_server(self):
+        """Through the user's background service, the injected config is
+        ignored: an unattended dispatch wrote a file, ran a shell command and
+        called an MCP tool in write mode. `--standalone` plus a deny-all
+        config is what left only read, glob and grep."""
+        import json
+        _, calls = self._opencode(self._stream(['{"a": 1}']), self._export())
+        argv, kwargs = calls[0]
+        self.assertIn("--standalone", argv)
+        permissions = json.loads(kwargs["env"]["OPENCODE_CONFIG_CONTENT"])["permission"]
+        self.assertEqual(permissions["*"], "deny")
+        allowed = {tool for tool, rule in permissions.items() if rule == "allow"}
+        self.assertTrue(allowed <= {"read", "grep", "glob", "list"}, allowed)
+        # The export that reads the spend runs under the same lock.
+        self.assertIn("--standalone", calls[1][0])
+        self.assertEqual(calls[1][1]["env"]["OPENCODE_CONFIG_CONTENT"],
+                         kwargs["env"]["OPENCODE_CONFIG_CONTENT"])
+
+    def test_opencode_spend_is_read_from_the_session(self):
+        """The event stream does not reliably carry a final step_finish, so
+        reading usage from it would under-report the run record in silence."""
+        ret, _ = self._opencode(self._stream(['{"a": 1}']), self._export(cost=0.0042))
+        self.assertTrue(ret.ok, ret.error)
+        self.assertAlmostEqual(ret.cost_usd, 0.0042)
+        self.assertEqual(ret.tokens_in, 1_349)
+
+    def test_an_opencode_answer_from_another_family_is_refused(self):
+        """The model is pinned with -m, but opencode-go also serves Claude. A
+        substituted answer filed under a DeepSeek rung would be the same
+        family checking itself under another family's name."""
+        ret, _ = self._opencode(self._stream(['{"a": 1}']),
+                                self._export(model="claude-haiku-5-5"))
+        self.assertFalse(ret.ok)
+        self.assertTrue(ret.inadmissible)
+        self.assertFalse(ret.transport_error)
+        self.assertIn("claude-haiku-5-5", ret.error)
+
+    def test_opencode_narration_is_not_the_record(self):
+        """Text from a step that ended in a tool call is narration; the record
+        is the last step's text."""
+        ret, _ = self._opencode(
+            self._stream(['let me look {"wrong": true}'], ['{"right": ', 'true}']),
+            self._export())
+        self.assertEqual(ret.record, {"right": True})
+
+    def test_an_opencode_error_with_no_answer_is_transport(self):
+        """A rate limit or auth failure means the model never answered, and
+        must not be filed against the rung."""
+        import json
+        stream = json.dumps({"type": "error", "sessionID": "ses_1",
+                             "error": {"name": "APIError", "data": {"statusCode": 429}}})
+        ret, _ = self._opencode(stream, self._export())
+        self.assertTrue(ret.transport_error, ret.error)
+
+    # --- the prompt and the record -----------------------------------------
+
+    def test_the_claude_tool_note_goes_to_claude_only(self):
+        """It tells the agent to call ToolSearch, which exists in Claude Code
+        and nowhere else. Sent to opencode it is an instruction to call a tool
+        that is not there, and a reply spent on that comes back malformed."""
+        work = Work("c", "i", "p", "oc-deepseek-v4-flash")
+        common = dict(skill="s", constraints="c", schema_block="{}", lane="thick")
+        self.assertNotIn(dispatch_mod.DEFERRED_TOOL_NOTE,
+                         dispatch_mod.build_prompt(work, surface="opencode", **common))
+        self.assertIn(dispatch_mod.DEFERRED_TOOL_NOTE,
+                      dispatch_mod.build_prompt(work, surface="claude-cli", **common))
+
+    def test_subscription_quota_is_not_reported_as_charged(self):
+        """claude -p reports `total_cost_usd` on a subscription too, and
+        opencode reports Go's API-equivalent cost. Summed under "metered", the
+        run record would show dollars no account was charged."""
+        from runner.run import RunResult, _charge
+        result = RunResult(run_id="r")
+        _charge(result, Return(Work("c", "i", "p", "oc-deepseek-v4-pro"), {}, "", True,
+                               cost_usd=0.25))
+        _charge(result, Return(Work("c", "i", "p", "copilot-auto"), {}, "", True,
+                               cost_usd=0.04))
+        self.assertAlmostEqual(result.quota_usd, 0.25)
+        self.assertAlmostEqual(result.cost_usd, 0.04)
+
+
+    # --- review fixes -------------------------------------------------------
+
+    def test_a_verifier_only_floor_is_rejected(self):
+        """With no history the policy runs at the declared floor, so a
+        verifier-only floor was routed work on its first dispatch — agy
+        generating in an empty directory about a repo it cannot see."""
+        from runner.launch import Launch
+        for floor in ("agy-gemini-3.1-pro", "copilot-auto"):
+            launch = Launch(name="x", capability="x", question="q", lane="thick",
+                            floor_tier=floor, instances=["a"],
+                            prompt_template="{instance}")
+            self.assertTrue(any("verifier-only" in e for e in launch.validate()),
+                            floor)
+
+    def test_gate_2_never_goes_to_a_rung_without_the_repo(self):
+        """Gate 2 asks whether each `path:line` exists. agy runs in an empty
+        directory, so it would reject every honest locator — filed as a
+        quality failure against the generator. With agy the only live
+        counter-family surface, gate 2 must have no verifier, and lint must
+        say so before the run."""
+        from runner.lint import lint
+        for tier in tiers.in_lane("thick"):
+            picked = ModelVerifier(CHECKABLE).pick(tier.name)
+            if picked:
+                self.assertFalse(tiers.BY_NAME[picked].judgment_only, tier.name)
+        self.assertIsNone(ModelVerifier(CHECKABLE, available={"claude-cli", "agy"})
+                          .pick("cli-opus-4.5"))
+        text = TestLint.HEAD.format(
+            lane="thick", floor="cli-opus-4.5", gate="checkable", attempts=1,
+            ret='{"capability":"probe","instance":"x","claims":'
+                '[{"statement":"s","evidence":"src/a.py:1"}]}')
+        from runner.launch import parse
+        with TestLint()._health({"claude-cli": True, "agy": True,
+                                 "copilot": False, "opencode": False}):
+            findings = lint(parse(text, "probe"))
+        self.assertTrue(any("judgment-only" in f for f in findings), findings)
+
+    def test_the_cheapest_admissible_judge_is_chosen(self):
+        """Rank ties used to break by LADDER order, so a $0.0002 opencode
+        return was judged by a $0.23 `claude -p` call. Gate 3 still never
+        seats a weaker judge; it just stops overpaying for an equal one."""
+        judge = ModelVerifier(JUDGMENT).pick("oc-deepseek-v4-flash")
+        self.assertNotEqual(judge, "cli-opus-4.5")
+        self.assertLessEqual(tiers.BY_NAME[judge].rank,
+                             tiers.BY_NAME["oc-deepseek-v4-flash"].rank)
+        self.assertEqual(ModelVerifier(JUDGMENT).pick("cli-opus-4.5"),
+                         "agy-gemini-3.1-pro")
+
+    def test_an_error_after_narration_is_transport_not_the_narration(self):
+        """The final step died on a 429. Keeping the last step that said
+        anything handed back the narration before it as the record, and the
+        outage was filed against the rung as a quality failure."""
+        import json
+        rows = [
+            {"type": "step_start", "sessionID": "ses_1", "part": {}},
+            {"type": "text", "sessionID": "ses_1",
+             "part": {"text": 'checking {"wrong": true}'}},
+            {"type": "step_start", "sessionID": "ses_1", "part": {}},
+            {"type": "error", "sessionID": "ses_1",
+             "error": {"name": "APIError", "data": {"statusCode": 429}}},
+        ]
+        ret, _ = self._opencode("\n".join(json.dumps(r) for r in rows),
+                                self._export())
+        self.assertTrue(ret.transport_error, ret.error)
+        self.assertIsNone(ret.record)
+
+    def test_a_repo_config_cannot_reopen_writes_on_opencode(self):
+        """Measured: a top-level deny was undone by the target repo's own
+        opencode.json granting `agent.build` bash and edit. The dispatch has
+        to select a dedicated agent whose permissions deny each mutating tool
+        by name."""
+        import json
+        from runner.substrate import OPENCODE_AGENT
+        _, calls = self._opencode(self._stream(['{"a": 1}']), self._export())
+        argv, kwargs = calls[0]
+        self.assertEqual(argv[argv.index("--agent") + 1], OPENCODE_AGENT)
+        config = json.loads(kwargs["env"]["OPENCODE_CONFIG_CONTENT"])
+        agent = config["agent"][OPENCODE_AGENT]["permission"]
+        for tool in ("bash", "edit", "write", "patch", "webfetch", "task"):
+            self.assertEqual(agent[tool], "deny", tool)
+
+    def test_an_unreadable_opencode_spend_is_said_not_zeroed(self):
+        """The model was reached; a failed export would otherwise record the
+        dispatch as free."""
+        ret, _ = self._opencode(self._stream(['{"a": 1}']), "not json at all")
+        self.assertTrue(ret.ok)
+        self.assertIn("spend unknown", ret.error or "")
+
+    def test_verifier_spend_reaches_the_run_record(self):
+        """Gate calls spend — gate 3 on claude-cli work is a 14.5k-token agy
+        call — and none of it reached RunResult. Invariant 6."""
+        from unittest import mock
+        from runner import gate as gate_mod
+
+        class Paid:
+            def run(self, items):
+                (work, _), = items
+                return [Return(work, {"ok": True}, "", True, cost_usd=0.03,
+                               tokens_in=14_500)]
+
+        verifier = ModelVerifier(JUDGMENT)
+        gen = Return(Work("c", "i", "p", "cli-opus-4.5"),
+                     {"capability": "c", "instance": "i", "claims": []}, "", True)
+        with mock.patch.object(gate_mod, "for_tier", return_value=Paid()):
+            self.assertTrue(verifier(gen).ok)
+        spent = verifier.drain()
+        self.assertEqual([r.tokens_in for r in spent], [14_500])
+        self.assertEqual(verifier.drain(), [])
+
+    def test_a_dispatch_override_narrows_generation_not_verification(self):
+        """`--dispatch claude-cli` used to leave opencode rungs routable, and
+        `claude -p --model opencode-go/...` was filed as transport."""
+        from runner.run import _generation_surfaces
+        live = {"claude-cli", "opencode", "agy"}
+        self.assertEqual(_generation_surfaces(live, "claude-cli"), {"claude-cli"})
+        self.assertEqual(_generation_surfaces(live, None), live)
+        self.assertEqual(_generation_surfaces(None, "mock"), None)
+
+    def test_copilot_refuses_the_family_it_is_checking(self):
+        """"Not Claude" was the whole guard while every thick generator was
+        Claude. Copilot's router answers from GPT, so checking a GPT rung's
+        work with it would be same-family verification that passed."""
+        import json, types
+        from unittest import mock
+        rows = [{"type": "assistant.message",
+                 "data": {"model": "gpt-5.6-luna", "content": '{"ok": true}',
+                          "phase": "final_answer"}},
+                {"type": "result", "exitCode": 0, "usage": {"premiumRequests": 1}}]
+        proc = types.SimpleNamespace(stdout="\n".join(json.dumps(r) for r in rows),
+                                     stderr="", returncode=0)
+        work = Work("gate:checkable", "i", "", "copilot-auto",
+                    checking_family="gpt")
+        with mock.patch.object(dispatch_mod.shutil, "which", return_value="/x"), \
+             mock.patch.object(dispatch_mod.subprocess, "run", return_value=proc):
+            ret = dispatch_mod.CopilotDispatcher()._one(work, "p")
+        self.assertTrue(ret.inadmissible, ret.error)
 
 
 if __name__ == "__main__":

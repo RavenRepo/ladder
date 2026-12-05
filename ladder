@@ -66,8 +66,8 @@ def cmd_tiers(args) -> int:
     live = set(substrate_mod.available())
     for lane in ("thin", "thick"):
         print(f"\n{BOLD}{lane} lane{OFF}" if sys.stdout.isatty() else f"\n{lane} lane")
-        print(f"  {'rung':<16} {'family':<7} {'rank':<5} {'usd':>8} "
-              f"{'tok_in':>8} {'sec':>6}  surface")
+        print(f"  {'rung':<20} {'family':<8} {'rank':<5} {'usd':>8} "
+              f"{'tok_in':>8} {'sec':>6}  {'billing':<12} surface")
         # climb_order() is the ROUTABLE ladder and excludes verifier-only rungs.
         # They are printed after it rather than hidden: a rung the gate depends
         # on, whose surface the probe reports live, must not be invisible to the
@@ -78,9 +78,10 @@ def cmd_tiers(args) -> int:
             state = "" if not live or tier.surface in live else _c("  (surface dead)", RED)
             if tier.verifier_only:
                 state += _c("  (verifier only — never routed work)", DIM)
-            print(f"  {tier.name:<16} {tier.family:<7} {tier.rank:<5} "
+            print(f"  {tier.name:<20} {tier.family:<8} {tier.rank:<5} "
                   f"{tier.cost.usd:>8.4f} {tier.cost.tokens_in:>8,} "
-                  f"{tier.cost.seconds:>6.2f}  {tier.surface}{state}")
+                  f"{tier.cost.seconds:>6.2f}  {tier.billing:<12} "
+                  f"{tier.surface}{state}")
     print(f"\n{DIM}cheapest first under the weights given. "
           f"Escalation climbs strictly in capability.{OFF}"
           if sys.stdout.isatty() else "")
@@ -223,8 +224,9 @@ def cmd_run(args) -> int:
           f"quality-failed {result.quality_failed} · malformed {result.malformed} · "
           f"transport {result.transport_failed}")
     print(f"  explored cheaper {result.explored} · escalated to human {result.escalated}")
-    print(f"  cost ${result.cost_usd:.4f} · {result.tokens_in:,} input tokens · "
-          f"{result.seconds:.1f}s")
+    print(f"  charged ${result.cost_usd:.4f} · subscription quota "
+          f"${result.quota_usd:.4f} at API-equivalent price · "
+          f"{result.tokens_in:,} input tokens · {result.seconds:.1f}s")
     print(f"  stopped: {result.stopped_because}")
     print(f"  record: 40-runs/{result.run_id}.md")
     return 0

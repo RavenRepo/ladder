@@ -50,7 +50,10 @@ class RunResult:
     transport_failed: int = 0
     malformed: int = 0
     escalated: int = 0
-    cost_usd: float = 0.0
+    cost_usd: float = 0.0          # dollars actually charged
+    # API-equivalent price of subscription quota spent. Kept apart from
+    # `cost_usd` because adding them reports charges that never happened.
+    quota_usd: float = 0.0
     tokens_in: int = 0
     seconds: float = 0.0
     stopped_because: str = ""
@@ -88,6 +91,7 @@ def execute(*, name: str, capability: str, lane: str, floor_tier: str,
     surfaces = set(live_surfaces()) or None
     if dispatcher_name == "mock":
         surfaces = None                     # the mock has no surface to be live
+    generate_on = _generation_surfaces(surfaces, dispatcher_name)
 
     checkable = NullVerifier(CHECKABLE)
     judgment = NullVerifier(JUDGMENT)
@@ -121,7 +125,7 @@ def execute(*, name: str, capability: str, lane: str, floor_tier: str,
                     decision = policy_mod.choose(
                         capability, lane=lane, floor_tier=floor_tier,
                         outcomes=outcomes, weights=weights, rng=rng,
-                        available=surfaces)
+                        available=generate_on)
                     tier, exploring = decision.tier, decision.exploring
                 work = dispatch_mod.Work(
                     capability=capability, instance=instance, tier=tier,
@@ -137,7 +141,11 @@ def execute(*, name: str, capability: str, lane: str, floor_tier: str,
                 surface = dispatcher_name or BY_NAME[work.tier].surface
                 prompt = dispatch_mod.build_prompt(
                     work, skill=skill, constraints=constraints,
-                    schema_block=schema_block, lane=lane)
+                    schema_block=schema_block, lane=lane,
+                    # The mock stands in for the rung's real surface, so it
+                    # gets the prompt that surface would get.
+                    surface=(BY_NAME[work.tier].surface
+                             if surface == "mock" else surface))
                 by_surface.setdefault(surface, []).append((work, prompt))
 
             returns = []
@@ -149,7 +157,7 @@ def execute(*, name: str, capability: str, lane: str, floor_tier: str,
 
             for ret in returns:
                 result.dispatched += 1
-                result.cost_usd += ret.cost_usd
+                _charge(result, ret)
                 result.tokens_in += ret.tokens_in
                 if ret.work.exploring:
                     result.explored += 1
@@ -157,6 +165,12 @@ def execute(*, name: str, capability: str, lane: str, floor_tier: str,
                 verdict = run_gate(ret, checkable=checkable, judgment=judgment,
                                    constraints=constraints, task=task_description,
                                    source_text=prompt_for(ret.work.instance))
+                # Verifier calls spend too (invariant 6), and with gate 3 now
+                # reachable in the thick lane they can be most of a run's bill.
+                for verifier in (checkable, judgment):
+                    for spent in getattr(verifier, "drain", list)():
+                        _charge(result, spent)
+                        result.tokens_in += spent.tokens_in
                 outcome = Outcome(
                     capability=capability, tier=ret.work.tier,
                     verdict=("pass" if verdict.ok else verdict.failure_class),
@@ -244,6 +258,33 @@ def execute(*, name: str, capability: str, lane: str, floor_tier: str,
     return result
 
 
+def _generation_surfaces(surfaces: set[str] | None,
+                         dispatcher_name: str | None) -> set[str] | None:
+    """Where work may be GENERATED, given a `--dispatch` override.
+
+    An override to a real surface narrows generation to that surface: with
+    opencode rungs in the thick lane, `--dispatch claude-cli` would otherwise
+    hand `claude -p` an opencode model id and file the refusal as transport.
+    Verifiers are not narrowed — that would take away the cross-family check.
+    """
+    if dispatcher_name in (None, "mock"):
+        return surfaces
+    return {dispatcher_name}
+
+
+def _charge(result: RunResult, ret) -> None:
+    """File a return's spend under the currency its rung is actually billed in.
+
+    Every subscription surface reports an API-equivalent price, and summing it
+    under "metered" would put dollars in the run record that no account was
+    ever charged.
+    """
+    if BY_NAME[ret.work.tier].billing == "subscription":
+        result.quota_usd += ret.cost_usd
+    else:
+        result.cost_usd += ret.cost_usd
+
+
 def _save_returns(directory: pathlib.Path, returns: list) -> None:
     directory.mkdir(parents=True, exist_ok=True)
     for ret in returns:
@@ -292,6 +333,7 @@ def write_record(result: RunResult, *, capability: str, lane: str,
         "## Cost",
         "",
         f"- metered: ${result.cost_usd:.4f}",
+        f"- subscription quota, at API-equivalent price: ${result.quota_usd:.4f}",
         f"- input tokens: {result.tokens_in:,}",
         "",
         f"## Escalated to needs-human.md: {result.escalated}",

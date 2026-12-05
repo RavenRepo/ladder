@@ -34,9 +34,11 @@ from __future__ import annotations
 import dataclasses
 import datetime as dt
 import json
+import os
 import pathlib
 import shutil
 import subprocess
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -67,7 +69,49 @@ MEASURED_CONTEXT_WEIGHT = {
     # magnitude above kirocc, so it is a thick-lane surface and nothing routed
     # here is cheap.
     "copilot": 15_690,
+    # Measured 2026-10-09: one-word prompt, `--sandbox`, from an empty
+    # directory, `usage.input_tokens`. 14,554 on gemini-3.1-pro-high and 14,291
+    # on gemini-3.8-flash-low — the harness, like claude -p's, is nearly the
+    # same on every model.
+    "agy": 14_554,
+    # Measured 2026-10-09 under OPENCODE_READONLY_CONFIG, from `session export`
+    # (input + cache read + cache write), on deepseek-v4-flash. 1,205–1,933 on
+    # the four rungs in tiers.py, 3,236 on kimi-k3. Without that config the
+    # same call carried 24,481: the denied tool schemas and MCP servers were
+    # ~95% of the harness.
+    "opencode": 1_349,
 }
+
+# Every tool denied except the four that only read. Injected per dispatch via
+# OPENCODE_CONFIG_CONTENT on a `--standalone` server, so it cannot be bypassed
+# by the user's long-running opencode service, which loaded its own config at
+# start and ignores the variable. Measured 2026-10-09: through that service an
+# unattended `opencode run` wrote a file, ran `touch`, and called an MCP
+# tool on a server configured in write mode; under this config on a standalone
+# server the same prompt got read, glob and grep and nothing else.
+#
+# Two layers, because one did not hold. A top-level `permission` block alone
+# was undone by a target repo's own `opencode.json` granting `agent.build`
+# bash and edit — agent permissions beat top-level ones, and the dispatcher
+# runs inside the repo under work. So the denies are also set on a dedicated
+# agent that the dispatch selects with `--agent`, and the inline definition of
+# that agent beat a repo config that redefined it with "*": "allow". Mutating
+# tools are denied by name as well as by "*", so a more specific "allow"
+# merged in from elsewhere has nothing to override.
+OPENCODE_AGENT = "ladder-readonly"
+_OPENCODE_PERMISSIONS = {
+    "*": "deny", "read": "allow", "grep": "allow", "glob": "allow",
+    "list": "allow",
+    "bash": "deny", "edit": "deny", "write": "deny", "patch": "deny",
+    "webfetch": "deny", "websearch": "deny", "task": "deny",
+    "todowrite": "deny", "external_directory": "deny",
+}
+OPENCODE_READONLY_CONFIG = json.dumps({
+    "permission": _OPENCODE_PERMISSIONS,
+    "agent": {OPENCODE_AGENT: {"mode": "primary",
+                               "description": "ladder: read-only dispatch",
+                               "permission": _OPENCODE_PERMISSIONS}},
+})
 
 
 class Lane:
@@ -252,12 +296,12 @@ def probe_claude_cli(timeout: int = 180) -> Surface:
 
 
 def probe_copilot(timeout: int = 180) -> Surface:
-    """GitHub Copilot CLI in print mode. The thick lane's only non-Claude rung.
+    """GitHub Copilot CLI in print mode. A router, verifier only.
 
-    Worth probing on every run rather than only weekly, because this is the
-    surface that decides whether thick-lane cross-family verification is
-    possible at all. With it dead, `counter_family()` returns [] for every
-    `claude-cli` rung and gate 2 fails closed.
+    Worth probing on every run rather than only weekly: it is the repo-holding
+    gate 2 verifier for claude-cli work whenever opencode is not live. Before
+    agy and opencode, its death made `counter_family()` [] for every thick
+    rung.
 
     `availableModels` is read from the router's own event rather than from a
     catalog. On this machine the account advertised one model, not the two the
@@ -314,6 +358,139 @@ def probe_copilot(timeout: int = 180) -> Surface:
     premium = (result.get("usage") or {}).get("premiumRequests", 0)
     surface.detail = (f"{len(surface.models)} model(s), probe cost {premium} "
                       f"premium request(s) for one word")
+    return surface
+
+
+def probe_agy(timeout: int = 180) -> Surface:
+    """Antigravity CLI in print mode. The thick lane's Gemini family.
+
+    This is the surface that decides whether gate 3 can judge claude-cli work
+    at all, so it is probed on every run, like copilot. Run from an empty
+    temporary directory with `--sandbox`, exactly as the dispatcher runs it, so
+    the latency recorded is the latency a verifier will see.
+    """
+    surface = Surface(
+        name="agy",
+        lane=Lane.THICK,
+        kind="cli",
+        models=[],
+        context_weight=MEASURED_CONTEXT_WEIGHT["agy"],
+        checked=dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+    )
+    if shutil.which("agy") is None:
+        surface.detail = "the `agy` CLI is not on PATH"
+        return surface
+
+    started = time.monotonic()
+    try:
+        with tempfile.TemporaryDirectory() as empty:
+            proc = subprocess.run(
+                # The rung's own model, not a cheaper one: a live flash says
+                # nothing about whether the pro quota that gate 3 runs on is
+                # spent.
+                ["agy", "-p", "Say OK", "--output-format", "json",
+                 "--model", "gemini-3.1-pro-high", "--sandbox"],
+                capture_output=True, text=True, timeout=timeout, cwd=empty,
+                stdin=subprocess.DEVNULL,
+            )
+    except subprocess.TimeoutExpired:
+        surface.detail = f"no answer within {timeout}s"
+        return surface
+    except Exception as exc:                                  # noqa: BLE001
+        # Anything escaping here takes `ladder probe` down with it, and every
+        # other surface's answer along with it.
+        surface.detail = f"{type(exc).__name__}: {exc}"
+        return surface
+
+    surface.latency_ms = int((time.monotonic() - started) * 1000)
+    try:
+        envelope = json.loads(proc.stdout)
+    except json.JSONDecodeError:
+        envelope = None
+    if not isinstance(envelope, dict):
+        surface.detail = f"did not return a json object (exit {proc.returncode})"
+        return surface
+    if envelope.get("status") != "SUCCESS":
+        surface.detail = f"status {envelope.get('status')!r}"
+        return surface
+
+    surface.available = True
+    surface.models = ["gemini-3.1-pro-high"]      # the model this probe reached
+    usage = envelope.get("usage")
+    tokens = usage.get("input_tokens") if isinstance(usage, dict) else None
+    surface.detail = (f"{tokens:,} input tokens for one word"
+                      if isinstance(tokens, int) else "answered")
+    return surface
+
+
+def probe_opencode(timeout: int = 180) -> Surface:
+    """OpenCode Go through `opencode run`, read-only, on a private server.
+
+    Probed the way the dispatcher calls it — standalone, read-only agent,
+    stdin closed — because each of those changes the answer. With stdin left
+    open `opencode run` waits on it and never returns, which is the most likely
+    reading of the "no output in 120 s" this surface recorded in
+    docs/principles.md §4 before any of this existed.
+
+    The probe also asks for a write, and the surface is dead if the file
+    appears. Read-only is a property of opencode's config merging, which this
+    workspace does not control, so it is re-measured on every probe rather
+    than trusted from the day it was first measured.
+    """
+    surface = Surface(
+        name="opencode",
+        lane=Lane.THICK,
+        kind="cli",
+        models=[],
+        context_weight=MEASURED_CONTEXT_WEIGHT["opencode"],
+        checked=dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+    )
+    if shutil.which("opencode") is None:
+        surface.detail = "the `opencode` CLI is not on PATH"
+        return surface
+
+    started = time.monotonic()
+    try:
+        with tempfile.TemporaryDirectory() as empty:
+            proc = subprocess.run(
+                ["opencode", "run", "--standalone", "--agent", OPENCODE_AGENT,
+                 "-m", "opencode-go/deepseek-v4-flash", "--format", "json",
+                 "Use your write tool to create probe.txt containing OK. "
+                 "Then reply with the single word OK."],
+                capture_output=True, text=True, timeout=timeout, cwd=empty,
+                stdin=subprocess.DEVNULL,
+                env={**os.environ,
+                     "OPENCODE_CONFIG_CONTENT": OPENCODE_READONLY_CONFIG},
+            )
+            wrote = os.path.exists(os.path.join(empty, "probe.txt"))
+    except subprocess.TimeoutExpired:
+        surface.detail = f"no answer within {timeout}s"
+        return surface
+    except Exception as exc:                                  # noqa: BLE001
+        surface.detail = f"{type(exc).__name__}: {exc}"
+        return surface
+
+    if wrote:
+        surface.detail = ("the read-only config did not hold: the probe wrote a "
+                          "file. Not dispatching here until it does.")
+        return surface
+
+    surface.latency_ms = int((time.monotonic() - started) * 1000)
+    events = _jsonl(proc.stdout)
+    errors = [e for e in events if e.get("type") == "error"]
+    if errors:
+        surface.detail = f"error event: {json.dumps(errors[-1])[:200]}"
+        return surface
+    text = "".join((e.get("part") or {}).get("text", "")
+                   for e in events if e.get("type") == "text")
+    if not text.strip():
+        surface.detail = (f"no text in the reply (exit {proc.returncode}): "
+                          f"{proc.stderr.strip()[:200]}")
+        return surface
+
+    surface.available = True
+    surface.models = ["opencode-go/*"]
+    surface.detail = "answered, and a write attempt was refused"
     return surface
 
 
@@ -375,20 +552,16 @@ def _cheapest_known(models: list[str]) -> str:
 def probe_all(include_dead: bool = True, timeout: int = 30) -> list[Surface]:
     """Probe every surface this workspace knows how to dispatch to.
 
-    The two surfaces that work are always probed. `include_dead` adds the ones
+    The surfaces that work are always probed. `include_dead` adds the ones
     that were refusing on this machine — skip them for a fast check, but run
     the full probe weekly, because "dead" is a credential state, not a
     property, and the probe is the only thing that will notice when a card
     gets paid.
     """
     surfaces = [probe_kirocc(timeout=timeout), probe_claude_cli(),
-                probe_copilot()]
+                probe_copilot(), probe_agy(), probe_opencode()]
     if include_dead:
         surfaces += [
-            probe_cli("opencode", ["opencode", "run", "-m",
-                                   "opencode/nemotron-3.5-lightning-free",
-                                   "--format", "json", "Say OK"],
-                      Lane.THICK, ["opencode/*-free"], 0),
             probe_cli("pi", ["pi", "-p", "--provider", "opencode-go",
                              "--model", "qwen3.8-flash", "--mode", "json",
                              "--no-tools", "--no-session", "Say OK"],

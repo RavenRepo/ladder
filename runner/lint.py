@@ -74,6 +74,18 @@ def lint(launch: Launch) -> list[str]:
         for here in generators:
             others = [t for t in counter_family(here.name)
                       if not live or t.surface in live]
+            # Gate 2 checks that cited locators exist, so a rung that runs
+            # without the repo cannot serve it — `ModelVerifier.pick` skips
+            # those, and the linter has to ask the same question.
+            checkers = [t for t in others if not t.judgment_only]
+            if launch.gate in ("checkable", "full") and others and not checkers:
+                findings.append(
+                    f"gate {launch.gate!r} needs a gate 2 verifier that can read "
+                    f"the repo for {here.name!r}, and every live rung outside "
+                    f"{here.family!r} is judgment-only "
+                    f"({', '.join(t.name for t in others)}). Every return would "
+                    "fail closed at gate 2.")
+                continue
             where = ("" if here.name == launch.floor_tier
                      else f" (reached by escalation from {launch.floor_tier!r})")
             if launch.gate in ("checkable", "full") and not others:
