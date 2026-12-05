@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
+import hashlib
 import io
 import json
 import os
@@ -2253,6 +2254,54 @@ class TestPackaging(unittest.TestCase):
         ci = (REPO / ".github" / "workflows" / "ci.yml").read_text()
         matrix = re.search(r"python: \[(.*)\]", ci).group(1)
         self.assertEqual(re.findall(r'"(3\.\d+)"', matrix), listed)
+
+    def test_the_pypi_job_uploads_only_the_summed_wheel_and_sdist(self):
+        """The publish action uploads everything in dist, and a file on PyPI
+        can never be replaced, so the job's own check must hold dist to the
+        expected pair, each summed in SHA256SUMS."""
+        release = (REPO / ".github" / "workflows" / "release.yml").read_text()
+        job = release.split("\n  pypi:\n", 1)[1]
+        self.assertIn("\n      TAG: ${{ github.event.release.tag_name }}\n", job)
+        lines = job.splitlines()
+        step = lines.index("      - name: Keep only the summed wheel and sdist")
+        run = next(i for i in range(step + 1, len(lines))
+                   if lines[i].lstrip().startswith("run:"))
+        script = lines[run].split("run:", 1)[1].strip()
+        if script == "|":
+            block = lines[run + 1:]
+            end = next((i for i, line in enumerate(block)
+                        if not line.startswith(" " * 10)), len(block))
+            script = "\n".join(line[10:] for line in block[:end])
+
+        def check(files, sums):
+            with tempfile.TemporaryDirectory() as tmp:
+                dist = pathlib.Path(tmp, "dist")
+                dist.mkdir()
+                for name in files:
+                    (dist / name).write_text(name)
+                (dist / "SHA256SUMS").write_text(sums)
+                proc = subprocess.run(["bash", "-e", "-c", script], cwd=tmp,
+                                      env={**os.environ, "TAG": "v1.2.3"},
+                                      stdin=subprocess.DEVNULL,
+                                      capture_output=True, text=True)
+                return proc, sorted(os.listdir(dist))
+
+        def summed(names):
+            return "".join(f"{hashlib.sha256(n.encode()).hexdigest()}  {n}\n"
+                           for n in names)
+
+        pair = ["ravenrepo_ladder-1.2.3-py3-none-any.whl", "ravenrepo_ladder-1.2.3.tar.gz"]
+        proc, left = check(pair, summed(pair))
+        self.assertEqual((proc.returncode, left), (0, pair), proc.stderr)
+        # The pair beside a file that would be uploaded unchecked, and a
+        # manifest that sums only the wheel.
+        for files, names in ((pair + ["unexpected.whl"], pair), (pair, pair[:1])):
+            proc, _ = check(files, summed(names))
+            self.assertNotEqual(proc.returncode, 0,
+                                f"would upload {files} with sums for {names}")
+        # Both names listed, but the wheel's line is not a checksum.
+        proc, _ = check(pair, f"zz  {pair[0]}\n" + summed(pair[1:]))
+        self.assertNotEqual(proc.returncode, 0, "uploaded with a malformed checksum line")
 
 
 if __name__ == "__main__":
