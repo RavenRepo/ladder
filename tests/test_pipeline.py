@@ -2853,6 +2853,14 @@ class TestWorkspaceContainment(unittest.TestCase):
             self.assertIn("not a folder", err)
             probe.assert_not_called()
             self.assertEqual((root / "20-graph").read_text(), "mine\n")
+            # A link to a folder that is gone: exists() is False through it, so
+            # the walk skipped it, and the writer's mkdir hit the link.
+            (root / "20-graph").unlink()
+            (root / "20-graph").symlink_to(root / "gone", target_is_directory=True)
+            code, _, err = _cli("probe", root=root)
+            self.assertEqual(code, 2)
+            self.assertEqual(len(err.strip().splitlines()), 1, err)
+            probe.assert_not_called()
 
     def test_clean_removes_a_dangling_link_at_a_generated_file(self):
         """`exists()` follows the link, so a link whose target was gone was

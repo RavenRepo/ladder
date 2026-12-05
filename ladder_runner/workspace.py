@@ -107,8 +107,9 @@ def ensure_file_inside(path: pathlib.Path, root: pathlib.Path | None = None) -> 
         raise OutsideWorkspace(f"{path} is not a regular file; move it aside "
                                f"and ladder will write its own")
     # The same for a file where one of its folders should be: the writer's
-    # mkdir failed, again only after `ladder probe` had spent.
-    folder = next(p for p in path.parents if p.exists())
+    # mkdir failed, again only after `ladder probe` had spent. is_symlink()
+    # finds a link to a folder that is gone, which exists() looks through.
+    folder = next(p for p in path.parents if p.exists() or p.is_symlink())
     if not folder.is_dir():
         raise OutsideWorkspace(f"{folder} is not a folder; move it aside "
                                f"and ladder will make its own")
