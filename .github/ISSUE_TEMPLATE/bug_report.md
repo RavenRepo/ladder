@@ -28,4 +28,4 @@ Paste the relevant output or traceback here.
 
 - Python version (`python3 --version`):
 - OS and version:
-- ladder version or commit:
+- ladder release tag, or commit (`git rev-parse --short HEAD`):
