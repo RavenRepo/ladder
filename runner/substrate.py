@@ -603,8 +603,8 @@ def probe_all(include_dead: bool = True, timeout: int = 30) -> list[Surface]:
     The surfaces that work are always probed. `include_dead` adds the ones
     that were refusing on this machine — skip them for a fast check, but run
     the full probe weekly, because "dead" is a credential state, not a
-    property, and the probe is the only thing that will notice when a card
-    gets paid.
+    property, and the probe is the only thing that will notice when billing
+    is restored.
     """
     surfaces = [probe_kirocc(timeout=timeout), probe_claude_cli(),
                 probe_copilot(), probe_agy(), probe_opencode()]
