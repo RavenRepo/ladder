@@ -103,6 +103,12 @@ class Tier:
     # repo (agy, see below) would reject every honest locator at gate 2 as
     # nonexistent — filed as a quality failure against the generator.
     judgment_only: bool = False
+    # A rung that may serve gate 2 and never gate 3: a router whose model is
+    # chosen per dispatch by someone else. A judge you cannot name in advance
+    # is not one gate 3 can stand behind. Rank cannot express this — a rung is
+    # peer-or-stronger to every generator at or below its own rank — and
+    # pricing it out works only while a cheaper judge happens to be live.
+    checkable_only: bool = False
 
 
 # What `claude -p` bills on this machine. A property of the ACCOUNT, not of
@@ -212,11 +218,13 @@ LADDER: tuple[Tier, ...] = (
     # chooses per task. Declaring a rung per model would invent a choice this
     # surface does not offer and file outcomes against rungs nobody picked.
     #
-    # Rank 5 is deliberate pessimism. Gate 2 takes the WEAKEST counter-family
-    # rung, so this serves there; gate 3 needs peer-or-stronger and will never
-    # select it. A judge whose identity is decided per dispatch by someone
-    # else's router is not a judge you can stand behind, and gate 3 refusing is
-    # the documented correct answer when no admissible judge exists.
+    # Rank 5 is deliberate pessimism. Gate 2 takes the cheapest counter-family
+    # rung, so this serves there. `checkable_only` keeps it off gate 3: a judge
+    # whose identity is decided per dispatch by someone else's router is not a
+    # judge you can stand behind, and gate 3 refusing is the documented correct
+    # answer when no admissible judge exists. Rank alone did not do it: work
+    # from a rank-5 opencode flash rung had copilot as a peer, and it was the
+    # cheapest one whenever the opencode judges were down.
     #
     # `verifier_only` is what keeps it out of generation, and it has to be a
     # flag rather than a price. At $0.04 this rung is CHEAPER than
@@ -238,10 +246,11 @@ LADDER: tuple[Tier, ...] = (
          "The model is 'auto' because that is the only value copilot's --model "
          "accepts here: the router picks per task and told us 'gpt-5.6-luna' "
          "for one prompt and 'mai-code-1.1-flash' for the next. The rung you "
-         "reach IS the router. Rank 5 keeps it off gate 3 for that reason. usd "
+         "reach IS the router. checkable_only keeps it off gate 3 for that "
+         "reason. usd "
          "is 1 premium request at GitHub's published overage rate, NOT measured "
          "on this account; tokens_in and seconds are measured.",
-         verifier_only=True, billing="subscription"),
+         verifier_only=True, checkable_only=True, billing="subscription"),
 
     # --- thick lane · agy (Antigravity) · Gemini family, verifier only ------
     # The first non-Claude rung strong enough to JUDGE thick-lane work. Before

@@ -103,8 +103,9 @@ def lint(launch: Launch) -> list[str]:
                 # Gate 3 refuses rather than falling back to a weaker judge, so
                 # a counter-family rung that is merely present is not enough: it
                 # has to be peer-or-stronger than the rung that generated it.
-                if not [t for t in others if t.rank <= here.rank]:
-                    strongest = min(others, key=lambda t: t.rank)
+                judges = [t for t in others if not t.checkable_only]
+                if not [t for t in judges if t.rank <= here.rank]:
+                    strongest = min(judges or others, key=lambda t: t.rank)
                     findings.append(
                         f"gate 'full' needs a judge of a different model family "
                         f"at {here.name!r}{where}'s rank or better. The "

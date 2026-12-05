@@ -409,6 +409,7 @@ class ModelVerifier:
                 return None
             return min(candidates,
                        key=lambda t: (t.cost.objective(), -t.rank)).name
+        candidates = [t for t in candidates if not t.checkable_only]
         if not candidates:
             return None
 

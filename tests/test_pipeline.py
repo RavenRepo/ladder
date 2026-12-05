@@ -544,12 +544,27 @@ class TestCopilotSurface(unittest.TestCase):
 
     def test_the_copilot_rung_can_never_serve_gate_3(self):
         """Its model is decided per dispatch by someone else's router. Gate 3
-        refuses rather than seating a judge you cannot name in advance — so
-        even with every thick surface live, whatever gate 3 picks, it is never
-        this rung."""
-        for tier in tiers.in_lane("thick"):
-            self.assertNotEqual(ModelVerifier(JUDGMENT).pick(tier.name),
-                                "copilot-auto", tier.name)
+        refuses rather than seating a judge you cannot name in advance. Only
+        price kept it out: with the opencode judges down, copilot was a
+        rank-5 peer of a rank-5 flash rung and cheaper than cli-haiku-4.5, so
+        gate 3 picked it. Lint has to ask the same question."""
+        from runner.lint import lint
+        for live in (None, {"claude-cli", "copilot"}, {"copilot"}):
+            for tier in tiers.in_lane("thick"):
+                self.assertNotEqual(
+                    ModelVerifier(JUDGMENT, available=live).pick(tier.name),
+                    "copilot-auto", (tier.name, live))
+        self.assertEqual(ModelVerifier(JUDGMENT, available={"claude-cli", "copilot"})
+                         .pick("oc-qwen3.8-flash"), "cli-haiku-4.5")
+        text = TestLint.HEAD.format(
+            lane="thick", floor="oc-qwen3.8-flash", gate="full", attempts=1,
+            ret='{"capability":"probe","instance":"x","claims":'
+                '[{"statement":"s","evidence":"src/a.py:1"}]}')
+        from runner.launch import parse
+        with TestLint()._health({"copilot": True, "opencode": False,
+                                 "claude-cli": False, "agy": False}):
+            findings = lint(parse(text, "probe"))
+        self.assertTrue(any("gate 3 refuses" in f for f in findings), findings)
 
     def test_the_copilot_probe_carries_the_dispatchers_safety_flags(self):
         """The probe ran copilot with --allow-all-tools and none of the
