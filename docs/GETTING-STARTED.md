@@ -97,8 +97,16 @@ opencode       thick  live       4380ms  answered, and a write attempt was refus
 - When something is `dead`, selection **refuses to dispatch into it** rather
   than discovering it one failed request at a time.
 
-> **If everything says dead:** that's fine for this walkthrough. Every step
-> below uses fake agents.
+> **If everything says dead:** you can still do the whole walkthrough. The
+> mock run in step 6 uses fake agents and ignores the probe. But the probe
+> saved what it found, and steps 2, 4 and 5 read it. Their samples are what
+> you see with no saved probe. With one that found nothing live, `tiers` marks
+> every rung `(surface dead)`, and `lint` and `plan` exit 1 because nothing
+> could run the launch; each step shows that output too. The
+> `triage-failures` launch runs in the thin lane, whose only surface is
+> `kirocc`, so a probe that found just `kirocc` dead, like the one above, does
+> the same to `lint` and `plan`. `ladder clean` in step 8 removes the saved
+> result.
 
 ---
 
@@ -131,6 +139,10 @@ thick lane
   copilot-auto         copilot  5       0.0400   15,690  15.40  subscription copilot  (verifier only — never routed work)
   agy-gemini-3.1-pro   gemini   0       0.0290   14,554  17.00  subscription agy  (verifier only — never routed work)
 ```
+
+That's the output with no saved probe. After `ladder probe`, a rung whose
+surface it didn't find live ends in `(surface dead)`; if it found nothing
+live, every rung does.
 
 Four things to notice:
 
@@ -195,6 +207,14 @@ ladder lint
 ok   triage-failures
 ```
 
+That's with no saved probe. If a saved probe found nothing live, nothing can
+run the launch, and `lint` says so and exits 1:
+
+```
+warn triage-failures
+       - nothing would generate this launch: no rung in this lane has a live surface
+```
+
 This is the cheapest check in the workspace, and it exists because of a real
 failure. The very first live run here failed **10 of 16 dispatches** — and
 every failure was the *gate's* fault, not the models'. The launch asked agents
@@ -233,7 +253,17 @@ about the capability.
 
 The escalation path is where a failure climbs to. Note it's strictly *stronger*
 — a failed rung never escalates sideways, or the retry would be the same coin
-flipped twice.
+flipped twice. After a probe, it lists only the rungs whose surface was live.
+
+That sample is with no saved probe. If a saved probe found nothing live,
+`plan` refuses and exits 1:
+
+```
+triage-failures: triage-failures · 8 instances
+lane=thin floor=sonnet-5 risk=reversible gate=script
+
+would dispatch nothing: no rung in this lane has a live surface
+```
 
 ---
 
