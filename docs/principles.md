@@ -3,9 +3,9 @@
 Why this workspace is shaped the way it is. Read this before the README; the
 README tells you which commands to type, this tells you why the commands exist.
 
-Nothing here is asserted on vibes. Every number is either measured on this
-machine (and reproducible with `ladder probe`) or carries an arXiv id you can
-go read. Where the literature is thin or contested, it says so.
+Nothing here is asserted on vibes. Every number is either measured on the
+machine this was built on (`SCHEMA.md` says how to reproduce the context
+weights) or carries an arXiv id you can go read. Where the literature is thin or contested, it says so.
 
 ---
 

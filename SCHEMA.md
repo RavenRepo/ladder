@@ -19,7 +19,15 @@ the lane is the larger cost term and the tier is the smaller one.
 | `thin` | kirocc HTTP | ~91 input tokens | classification, extraction, scoring, routing decisions, verification, summarisation |
 | `thick` | `claude -p`, read-only `opencode`; `copilot` and `agy` verify only | ~22,800 input tokens (`claude -p`), ~1,200–1,900 (`opencode`) | anything that must read the repo or hold repo context (read-only: no edits, no shell) |
 
-Measured, not estimated — reproduce with `ladder probe --measure-weight`.
+Measured, not estimated, and recorded in `MEASURED_CONTEXT_WEIGHT` in
+`runner/substrate.py`. `ladder probe` reports what a `claude -p` call cost but
+doesn't re-measure the weights. To reproduce the `claude -p` figure, run
+`claude -p "Reply with exactly: OK" --output-format json --model <model>` and
+add up `input_tokens`, `cache_creation_input_tokens` and
+`cache_read_input_tokens` under `usage`; `total_cost_usd` is the dollar figure.
+For kirocc, send the same prompt to `/v1/messages` and read
+`usage.input_tokens`. The `claude -p` figure depends on your CLAUDE.md, hooks
+and plugins, so yours will differ.
 A one-word answer costs **$0.0468** on the cheapest `claude -p` rung and
 **$0.2297** on the most expensive, and 100% of the cheap figure is harness. Putting a
 classification job in the `thick` lane is the most expensive mistake available
