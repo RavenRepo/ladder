@@ -1,7 +1,7 @@
 # ladder: cut LLM costs with empirical model routing
 
 [![CI](https://github.com/RavenRepo/ladder/actions/workflows/ci.yml/badge.svg)](https://github.com/RavenRepo/ladder/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/RavenRepo/ladder/blob/main/LICENSE)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)
 ![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen.svg)
 [![Sponsor](https://img.shields.io/badge/sponsor-%E2%9D%A4-db61a2.svg?logo=githubsponsors)](https://github.com/sponsors/RavenRepo)
@@ -36,7 +36,7 @@ ladder run triage-failures --dispatch mock        # full pipeline, fake agents, 
 ladder policy                                     # what the system now believes
 ```
 
-The package is `ravenrepo-ladder`. `pipx install ladder` installs a different project. `ladder init` creates a workspace: the numbered folders, a first launch, `SKILL.md`, `CONSTRAINTS.md` and the meta-review template. Commands then run in the workspace given by `--root`, else `LADDER_HOME`, else the current folder: see [Which workspace](#which-workspace).
+The package is `ravenrepo-ladder`. `pipx install ladder` installs a different project. `ladder init` creates a workspace: the numbered folders, a first launch, `SKILL.md`, `CONSTRAINTS.md` and the meta-review template. Commands then run in the workspace given by `--root`, else `LADDER_HOME`, else the current folder: see [Which workspace](https://github.com/RavenRepo/ladder/blob/main/README.md#which-workspace).
 
 To work on ladder itself, clone it instead. A clone is its own workspace, and `./ladder` runs the same commands with no install or build step:
 
@@ -46,7 +46,7 @@ git clone https://github.com/RavenRepo/ladder.git && cd ladder
 python3 -m unittest discover -s tests -t .        # the test suite: under a second, zero tokens
 ```
 
-Of the commands above, only `ladder probe` spends; outside this list, so does any `ladder run` without `--dispatch mock`. Probe sends one real request to each surface: the kirocc endpoint, `claude -p`, `copilot`, `agy` and `opencode`, and without `--fast` also `codex exec`, `pi` and `omp`. Use `--fast`. Every other command above is free. See [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) for the full guided walkthrough.
+Of the commands above, only `ladder probe` spends; outside this list, so does any `ladder run` without `--dispatch mock`. Probe sends one real request to each surface: the kirocc endpoint, `claude -p`, `copilot`, `agy` and `opencode`, and without `--fast` also `codex exec`, `pi` and `omp`. Use `--fast`. Every other command above is free. See [docs/GETTING-STARTED.md](https://github.com/RavenRepo/ladder/blob/main/docs/GETTING-STARTED.md) for the full guided walkthrough.
 
 ---
 
@@ -215,7 +215,7 @@ Checklist before a first real run:
 
 `ladder` talks to models through **surfaces** -- an HTTP endpoint or a CLI harness.
 
-The default thin-lane surface is `kirocc`, the name this project gives a local HTTP proxy at `127.0.0.1:3456` that speaks the Anthropic Messages API (`POST /v1/messages`, plus `GET /v1/models` for the probe) and serves Claude and GPT models. `ladder` sends it no API key. To point the thin lane at another server that speaks the same API without a key, change `KIROCC_BASE` in `ladder_runner/substrate.py` and the model ids of the thin-lane rungs in `ladder_runner/tiers.py`. [Ollama](https://ollama.com/), [vLLM](https://github.com/vllm-project/vllm) and [LiteLLM](https://github.com/BerriAI/litellm) can serve it if the version you run has an Anthropic-compatible `/v1/messages` endpoint. A server with a different API, such as OpenAI's `/v1/chat/completions`, needs its own surface: see [CONTRIBUTING.md](CONTRIBUTING.md#add-a-surface).
+The default thin-lane surface is `kirocc`, the name this project gives a local HTTP proxy at `127.0.0.1:3456` that speaks the Anthropic Messages API (`POST /v1/messages`, plus `GET /v1/models` for the probe) and serves Claude and GPT models. `ladder` sends it no API key. To point the thin lane at another server that speaks the same API without a key, change `KIROCC_BASE` in `ladder_runner/substrate.py` and the model ids of the thin-lane rungs in `ladder_runner/tiers.py`. [Ollama](https://ollama.com/), [vLLM](https://github.com/vllm-project/vllm) and [LiteLLM](https://github.com/BerriAI/litellm) can serve it if the version you run has an Anthropic-compatible `/v1/messages` endpoint. A server with a different API, such as OpenAI's `/v1/chat/completions`, needs its own surface: see [CONTRIBUTING.md](https://github.com/RavenRepo/ladder/blob/main/CONTRIBUTING.md#add-a-surface).
 
 The thick lane has four surfaces, all CLIs billed as subscription quota, with two exceptions: `claude -p` on an API key spends dollars, and `copilot` charges each premium request at GitHub's overage rate once the plan's monthly allowance is used up.
 
@@ -234,12 +234,12 @@ The thick lane has four surfaces, all CLIs billed as subscription quota, with tw
 
 | Document | What it covers |
 |---|---|
-| [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) | Guided first hour -- every command but `ladder probe` is free |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Data flow, module map, mermaid diagram, how to extend |
-| [docs/GLOSSARY.md](docs/GLOSSARY.md) | Precise definitions: rung, lane, capability, deferred, ... |
-| [docs/principles.md](docs/principles.md) | Why it's built this way -- measurements and 33 cited papers |
-| [SCHEMA.md](SCHEMA.md) | The contract: node types, edge types, thresholds |
-| [AGENTS.md](AGENTS.md) | Conventions and invariants for changing the code |
+| [docs/GETTING-STARTED.md](https://github.com/RavenRepo/ladder/blob/main/docs/GETTING-STARTED.md) | Guided first hour -- every command but `ladder probe` is free |
+| [docs/ARCHITECTURE.md](https://github.com/RavenRepo/ladder/blob/main/docs/ARCHITECTURE.md) | Data flow, module map, mermaid diagram, how to extend |
+| [docs/GLOSSARY.md](https://github.com/RavenRepo/ladder/blob/main/docs/GLOSSARY.md) | Precise definitions: rung, lane, capability, deferred, ... |
+| [docs/principles.md](https://github.com/RavenRepo/ladder/blob/main/docs/principles.md) | Why it's built this way -- measurements and 33 cited papers |
+| [SCHEMA.md](https://github.com/RavenRepo/ladder/blob/main/SCHEMA.md) | The contract: node types, edge types, thresholds |
+| [AGENTS.md](https://github.com/RavenRepo/ladder/blob/main/AGENTS.md) | Conventions and invariants for changing the code |
 
 ---
 
@@ -272,7 +272,7 @@ Python 3.11+ and `pipx install ravenrepo-ladder`; it has no other dependencies. 
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for how to contribute, code conventions, testing, and the PR process.
+See [CONTRIBUTING.md](https://github.com/RavenRepo/ladder/blob/main/CONTRIBUTING.md) for how to contribute, code conventions, testing, and the PR process.
 
 ## Author
 
@@ -284,4 +284,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how to contribute, code conventions, 
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/RavenRepo/ladder/blob/main/LICENSE)
