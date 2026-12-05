@@ -53,5 +53,5 @@ The return schema supplied in the task, and nothing else.
 
 A `confidence` field, where the schema has one, is carried for a human to read.
 A value **below 0.5 escalates the work one rung**; a high value is ignored — see
-SCHEMA.md. Do not inflate it: high confidence never gets anything through the
-gate.
+[SCHEMA.md](https://github.com/RavenRepo/ladder/blob/main/SCHEMA.md). Do not inflate it: high
+confidence never gets anything through the gate.
