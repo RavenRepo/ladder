@@ -35,7 +35,10 @@ def _c(text: str, colour: str) -> str:
 # --- probe ----------------------------------------------------------------
 
 def cmd_probe(args) -> int:
-    """Measure what is reachable. A catalog is a claim; this is the capability."""
+    """Measure what is reachable. A catalog is a claim; this is the capability.
+
+    It spends: every probe makes a real model call on its surface.
+    """
     surfaces = substrate_mod.probe_all(include_dead=not args.fast)
     substrate_mod.write_health(surfaces)
 
@@ -302,9 +305,11 @@ def main() -> int:
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p = sub.add_parser("probe", help="measure which surfaces are reachable")
+    p = sub.add_parser("probe", help="measure which surfaces are reachable "
+                                     "(SPENDS: a real model call on each surface)")
     p.add_argument("--fast", action="store_true",
-                   help="skip the surfaces that were dead last time")
+                   help="skip the codex exec, pi and omp probes, whatever the "
+                        "last probe found")
     p.set_defaults(fn=cmd_probe)
 
     p = sub.add_parser("tiers", help="print the ladder under given cost weights")
