@@ -296,9 +296,9 @@ and the policy never routes real work on them: a mock pass says nothing about
 any model. A real run's trials appear above that heading.
 
 `3/12` means "3 trials, needs 12 before this rung can be trusted". Nothing gets
-promoted on 2 good results — **promotion requires a sample size, demotion does
-not.** Being wrong about "this cheap rung is fine" costs quality on every future
-run; being wrong about "go back up" costs money on a few.
+promoted on 2 good results, or demoted on 2 bad ones: **promotion and demotion
+both wait for 12 trials.** Then promotion needs a pass rate of at least 90%,
+and demotion one below 75%.
 
 Run step 6 a few more times with different `--seed` values and watch the trial
 counts climb.

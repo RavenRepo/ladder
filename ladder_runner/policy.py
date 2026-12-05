@@ -38,10 +38,9 @@ deliberately unclever:
   - DEMOTE back up if the current rung falls below the bar minus a hysteresis
     band, so a policy does not oscillate on noise.
 
-The asymmetry is deliberate: promotion (getting cheaper) requires a minimum
-sample size, demotion (getting safer) does not. Being wrong about "this cheap
-rung is fine" costs quality on every future run; being wrong about "go back up"
-costs money on a few.
+Both wait for MIN_SAMPLES counted trials on the rung. Then promotion needs a
+pass rate of at least PROMOTE_AT, and demotion one below DEMOTE_BELOW; the gap
+between the two is the hysteresis band.
 
 What this is not
 ----------------
@@ -71,7 +70,7 @@ from .tiers import BY_NAME, climb_order, escalation_path
 
 MIN_SAMPLES = 12        # trials on a rung before it may become current
 PROMOTE_AT = 0.90       # gate pass rate a cheaper rung must clear to be adopted
-DEMOTE_BELOW = 0.75     # current rung falling below this goes back up at once
+DEMOTE_BELOW = 0.75     # a current rung with MIN_SAMPLES trials below this climbs
 EXPLORE_RATE = 0.15     # fraction of dispatches that trial one rung cheaper
 SPLIT_SPREAD = 0.35     # pass-rate spread across instances that means "too broad"
 

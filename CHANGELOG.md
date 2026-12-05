@@ -29,6 +29,7 @@ All notable changes to this project are documented here. The format follows [Kee
   - Every thick-lane surface is denied edits and a shell, and a different family checks the result only under `gate: checkable` or `full`.
   - `SKILL.md` and `CONSTRAINTS.md`, which every dispatch reads, told agents that nothing reads their confidence and that only locators count as evidence. A confidence below 0.5 escalates the work one rung, and a verbatim quotation from the instance counts too.
   - The launch examples lost their trailing comments, which the parser read as part of the value, so a launch copied from them failed validation.
+  - Demotion waits for 12 trials on a rung too, then needs a pass rate below 75%. The docs, and 0.1.0's notes below, said it needed no sample size.
   - The docs list every way work reaches the human queue, all six outcomes, what `--cap` counts, the verifier pairs in each lane, and the capability graph as a design that isn't built yet.
 
 ### Fixed

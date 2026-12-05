@@ -163,7 +163,7 @@
     </div>
     <div class="card">
       <h3>3. The learning loop</h3>
-      <p>Each capability starts at a pessimistic floor. 15% of dispatches trial the cheapest undecided rung. Promotion needs 12 trials above the bar; demotion does not. Transport failures (timeouts, 401, 502) stay out of the pass rate, so an outage never pushes routing up the ladder.</p>
+      <p>Each capability starts at a pessimistic floor. 15% of dispatches trial the cheapest undecided rung. Promotion and demotion both wait for 12 trials: promotion then needs a 90% pass rate, demotion a rate below 75%. Transport failures (timeouts, 401, 502) stay out of the pass rate, so an outage never pushes routing up the ladder.</p>
     </div>
   </div>
 

@@ -224,11 +224,10 @@ otherwise reaching the bottom of a 7-rung ladder would take ~560 dispatches.
 
 ### Promotion / demotion
 - **Promotion** (getting cheaper) requires **12+ trials at ≥90% pass rate**.
-- **Demotion** (getting safer) happens immediately below 75%.
+- **Demotion** (getting safer) also waits for **12+ trials**, then needs a
+  pass rate **below 75%**.
 
-The asymmetry is deliberate: being wrong about "this cheap rung is fine" costs
-quality on every future run. Being wrong about "go back up" costs money on a
-few.
+The gap between 75% and 90% keeps the policy from flipping on noise.
 
 ### `needs_split`
 **A warning that a capability is defined too broadly.**

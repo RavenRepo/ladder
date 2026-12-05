@@ -87,7 +87,7 @@ explore cheaper rung --> dispatch --> gate verdict --> record outcome --> promot
 
 - A capability with no history starts at its declared **floor tier** (deliberately pessimistic)
 - 15% of dispatches trial the cheapest undecided rung
-- Promotion requires a sample size (12 trials above the bar); demotion does not
+- Promotion and demotion both wait for 12 trials on a rung; then promotion needs a 90% pass rate, and demotion a rate below 75%
 - If a capability's instances vary too much for one tier, `needs_split` flags it
 
 ### 4. Six outcomes: a pass and five failure classes

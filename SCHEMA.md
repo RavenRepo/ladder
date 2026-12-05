@@ -226,14 +226,15 @@ enough" means, so they live in code where a diff shows up in review.
 ```
 MIN_SAMPLES    12     trials on a rung before it may become current
 PROMOTE_AT     0.90   gate pass rate a cheaper rung must clear to be adopted
-DEMOTE_BELOW   0.75   current rung falling below this climbs immediately
+DEMOTE_BELOW   0.75   a current rung with MIN_SAMPLES trials below this climbs
 EXPLORE_RATE   0.15   fraction of dispatches that trial one rung cheaper
 SPLIT_SPREAD   0.35   per-instance pass-rate spread that means "too broad"
 ```
 
-The asymmetry is deliberate: **promotion requires a sample size, demotion does
-not.** Being wrong about "this cheap rung is fine" costs quality on every future
-run. Being wrong about "go back up" costs money on a few.
+**Promotion and demotion both wait for `MIN_SAMPLES` counted trials** on the
+rung. Then promotion needs a pass rate of at least `PROMOTE_AT`, and demotion
+one below `DEMOTE_BELOW`. The gap between the two keeps a policy from flipping
+on noise.
 
 `SPLIT_SPREAD` is the schema noticing its own unit is wrong. The policy learns
 per *capability*, which only works if a capability's instances are alike. When

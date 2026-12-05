@@ -685,9 +685,9 @@ class TestPolicy(unittest.TestCase):
                           rng=random.Random(0), weights={"w_usd": 0, "w_seconds": 1})
         self.assertNotEqual(decision.tier, "haiku-4.5")
 
-    def test_demotion_needs_no_sample_size_promotion_does(self):
-        """Being wrong about 'this cheap rung is fine' costs quality on every
-        future run. Being wrong about 'go back up' costs money on a few."""
+    def test_promotion_and_demotion_both_wait_for_a_sample_size(self):
+        """Neither moves a capability on a handful of trials. The docs said
+        demotion needed no sample size; it needs MIN_SAMPLES, like promotion."""
         few_good = [Outcome("c", "haiku-4.5", "pass", "pass")] * (policy_mod.MIN_SAMPLES - 1)
         decision = choose("c", lane="thin", floor_tier="opus-5", outcomes=few_good,
                           rng=random.Random(99), weights={"w_usd": 0, "w_seconds": 1})
@@ -698,6 +698,12 @@ class TestPolicy(unittest.TestCase):
         decision = choose("c", lane="thin", floor_tier="opus-5", outcomes=failing,
                           rng=random.Random(99), weights={"w_usd": 0, "w_seconds": 1})
         self.assertNotEqual(decision.tier, "haiku-4.5", "stayed on a failing rung")
+
+        for failures, held in ((3, True), (policy_mod.MIN_SAMPLES, False)):
+            rows = [Outcome("c", "sonnet-5", "quality", "script")] * failures
+            decision = choose("c", lane="thin", floor_tier="sonnet-5",
+                              outcomes=rows, rng=random.Random(99))
+            self.assertEqual(decision.tier == "sonnet-5", held, failures)
 
     def test_a_dead_surface_is_never_dispatched_to(self):
         """With the floor's surface dead, `choose()` fell back to the floor
