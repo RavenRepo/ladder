@@ -282,9 +282,14 @@ play:
 
 | Field | Unit | Applies to |
 |---|---|---|
-| `usd` | metered dollars | `claude-cli` only |
-| `tokens_in` | fixed context before your prompt | both |
-| `seconds` | observed latency | both |
+| `usd` | dollars per dispatch: money charged on a `metered` rung, or the API-equivalent price of quota on a `subscription` rung (`Tier.billing`) | every rung; `0` on kirocc |
+| `tokens_in` | fixed context before your prompt | every rung |
+| `seconds` | observed latency | every rung |
+
+Run records keep the two kinds of `usd` apart: dollars charged, and
+subscription quota at its API-equivalent price. `claude-cli` is `subscription`
+unless `CLAUDE_CLI_BILLING` in `runner/tiers.py` says you are on an API key.
+`agy` reports no price, so its spend is reported as unknown.
 
 `kirocc` costs **$0.00** — it's subscription-backed. So if you optimise for
 dollars on a kirocc launch, **every rung scores zero** and the ladder becomes
