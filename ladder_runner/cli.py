@@ -214,8 +214,16 @@ def cmd_plan(args) -> int:
     print(f"\nwould dispatch at: {BOLD}{decision.tier}{OFF} — {decision.why}"
           if sys.stdout.isatty() else
           f"\nwould dispatch at: {decision.tier} — {decision.why}")
-    upward = tiers_mod.escalation_path(decision.tier, weights=launch.weights)
-    print(f"escalation path:   {' -> '.join(t.name for t in upward) or '(top of ladder)'}")
+    upward = tiers_mod.escalation_path(decision.tier, weights=launch.weights,
+                                       available=live)
+    if upward:
+        path = " -> ".join(t.name for t in upward)
+    elif tiers_mod.escalation_path(decision.tier):
+        # Every stronger rung is on a dead surface, so a run's retry stays put.
+        path = f"(no live rung above it; a retry re-runs {decision.tier})"
+    else:
+        path = "(top of ladder)"
+    print(f"escalation path:   {path}")
     if launch.gate in ("checkable", "full"):
         print(f"gate 2 verifier:   {ModelVerifier(CHECKABLE, available=live).pick(decision.tier)}")
         if launch.gate == "full":

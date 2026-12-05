@@ -258,8 +258,7 @@ def choose(capability: str, *, lane: str, floor_tier: str,
     # further exploration downward.
     here = stats.get((capability, current))
     if here and here.decided and here.rate < DEMOTE_BELOW:
-        upward = [t for t in escalation_path(current, weights=weights)
-                  if available is None or t.surface in available]
+        upward = escalation_path(current, weights=weights, available=available)
         if upward:
             return Decision(
                 upward[0].name,

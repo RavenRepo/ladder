@@ -60,10 +60,8 @@ def lint(launch: Launch) -> list[str]:
         # so the rung generating the work at gate time is frequently a rung the
         # floor merely leads to — and gate 3's judge has to be peer-or-stronger
         # than THAT. Checking the floor only lints clean and then refuses on the
-        # first retry. Check #2 above already walks the same path.
-        generators = [BY_NAME[launch.floor_tier]]
-        if launch.max_attempts > 1:
-            generators += escalation_path(launch.floor_tier, weights=launch.weights)
+        # first retry. Only its live rungs, though: a run's retry skips a rung
+        # on a dead surface, so no retry reaches it.
 
         # And a rung whose surface the probe found dead is not a verifier.
         # `ModelVerifier.pick` filters by live surfaces; a check that does not
@@ -73,6 +71,7 @@ def lint(launch: Launch) -> list[str]:
         # about it. No health record is unknown and leaves every rung in; a
         # recorded empty set is nothing live, as `choose()` reads it.
         live = substrate.available()
+        live = None if live is None else set(live)
         if substrate.read_health().get("corrupt"):
             findings.append(substrate.UNREADABLE)
         # The generating rung too: `plan` and `run` ask `choose()`, which finds
@@ -82,9 +81,13 @@ def lint(launch: Launch) -> list[str]:
             decision = policy.choose(
                 launch.capability, lane=launch.lane, floor_tier=launch.floor_tier,
                 outcomes=[], weights=launch.weights, rng=random.Random(0),
-                available=set(live), explore=False)
+                available=live, explore=False)
             if decision.tier is None:
                 findings.append(f"nothing would generate this launch: {decision.why}")
+        generators = [BY_NAME[launch.floor_tier]]
+        if launch.max_attempts > 1:
+            generators += escalation_path(launch.floor_tier, weights=launch.weights,
+                                          available=live)
         for here in generators:
             others = [t for t in counter_family(here.name)
                       if live is None or t.surface in live]

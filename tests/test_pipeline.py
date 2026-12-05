@@ -1069,6 +1069,23 @@ class TestLint(unittest.TestCase):
                         nothing_live)
         self.assertEqual(unknown, [])
 
+    def test_plan_and_lint_skip_escalation_rungs_on_dead_surfaces(self):
+        """A run's retry climbs past a rung whose surface is dead, but plan
+        printed the whole path and lint checked a judge for every rung on it.
+        With only opencode live, an opencode floor's retry stays on its rung,
+        and lint refused the launch over two Claude rungs no retry reaches."""
+        text = self.HEAD.format(
+            lane="thick", floor="oc-deepseek-v4-pro", gate="full", attempts=2,
+            ret='{"capability":"probe","instance":"x","claims":'
+                '[{"statement":"s","evidence":"src/a.py:1"}]}')
+        launches, health = {"probe": text}, {"opencode": True}
+        code, out, _ = _cli("plan", "probe", launches=launches, health=health)
+        self.assertEqual(code, 0, out)
+        self.assertIn("escalation path:   (no live rung above it; a retry "
+                      "re-runs oc-deepseek-v4-pro)\n", out)
+        code, out, _ = _cli("lint", "probe", launches=launches, health=health)
+        self.assertEqual((code, out), (0, "ok   probe\n"))
+
     def test_tiers_marks_every_surface_dead_when_none_was_found_live(self):
         """`ladder tiers` read a probe that found nothing live as no probe at
         all, and marked no rung dead."""

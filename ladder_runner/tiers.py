@@ -368,17 +368,23 @@ def climb_order(lane_name: str, *, family: str | None = None,
     return sorted(rungs, key=lambda t: (t.cost.objective(**weights), -t.rank))
 
 
-def escalation_path(start: str, *, weights: dict | None = None) -> list[Tier]:
+def escalation_path(start: str, *, weights: dict | None = None,
+                    available: set[str] | None = None) -> list[Tier]:
     """The rungs above `start`, in the order to try them after a gate failure.
 
     Strictly stronger only. A failed rung must never escalate sideways into a
     rung of equal rank: the second attempt would be a re-roll dressed up as a
     correction, and the run record would show two failures where there was one
     coin flipped twice.
+
+    `available` drops rungs whose surface the probe did not find live; None,
+    no health record, keeps them all. The run's climbs, `plan` and `lint` all
+    pass it, so what they print and check is the path a retry can take.
     """
     here = BY_NAME[start]
     stronger = [t for t in in_lane(here.lane)
-                if t.rank < here.rank and not t.verifier_only]
+                if t.rank < here.rank and not t.verifier_only
+                and (available is None or t.surface in available)]
     weights = weights or {}
     return sorted(stronger, key=lambda t: (t.cost.objective(**weights), -t.rank))
 

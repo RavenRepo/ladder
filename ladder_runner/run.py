@@ -265,8 +265,8 @@ def execute(*, name: str, capability: str, lane: str, floor_tier: str,
                     # not a retry cap: the first attempt was not wrong, it was
                     # honest, and spending its retry budget on that would make
                     # honesty expensive.
-                    upward = [t for t in escalation_path(ret.work.tier, weights=weights)
-                              if surfaces is None or t.surface in surfaces]
+                    upward = escalation_path(ret.work.tier, weights=weights,
+                                             available=surfaces)
                     if upward:
                         result.deferred += 1
                         pending.append((ret.work.instance, ret.work.attempt,
@@ -307,8 +307,8 @@ def execute(*, name: str, capability: str, lane: str, floor_tier: str,
                     # Retried WITH the reason, one rung up. Passing the reason
                     # back is what turns a retry into a correction; climbing is
                     # what stops it being the same coin flipped twice.
-                    upward = [t for t in escalation_path(ret.work.tier, weights=weights)
-                              if surfaces is None or t.surface in surfaces]
+                    upward = escalation_path(ret.work.tier, weights=weights,
+                                             available=surfaces)
                     next_tier = upward[0].name if upward else ret.work.tier
                     pending.append((ret.work.instance, ret.work.attempt + 1,
                                     next_tier, verdict.reason_text))
