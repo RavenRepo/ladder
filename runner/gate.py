@@ -1,4 +1,5 @@
-"""The gate. Outside the generating agent, by construction, at four costs.
+"""The gate. Outside the generating agent, by construction: three automated
+stages and then a human.
 
 An agent rereading its own output sees every reason it wrote things that way,
 so it approves. That is not a quirk of one model — an evaluator's harmful
@@ -8,8 +9,8 @@ judgment therefore fails in exactly the case a gate exists to catch. So nothing
 here ever runs in the context that produced the return, and stages 2 and 3
 additionally refuse to run on the generator's own model family.
 
-Order is by cost, cheapest first, because the script is free and should reject
-everything it can before a token is spent.
+The automated stages run in cost order, cheapest first, because the script
+is free and should reject everything it can before a token is spent.
 
     1 script      deterministic code           free
     2 checkable   cheap rung, other family     one call
@@ -81,7 +82,8 @@ class Verdict:
 
     @property
     def failure_class(self) -> str:
-        """Which of the three destinations this belongs in.
+        """Which of the six outcomes this is: a pass, or one of five failure
+        classes — quality, malformed, transport, deferred, unverified.
 
         Lumping these together produces a human queue full of things no human
         can act on, and a queue that is not actionable does not get read.
@@ -283,7 +285,7 @@ def check_no_fake_completion(record: dict, artifact_text: str | None = None) -> 
 
 # --- gates 2 and 3 · model verifiers --------------------------------------
 
-CHECKABLE_PROMPT = """You are gate 2 of 4. You check MECHANICALLY CONFIRMABLE facts only.
+CHECKABLE_PROMPT = """You are gate 2 of 3. You check MECHANICALLY CONFIRMABLE facts only.
 
 You did not write this record and you must not improve it. {question}
 
@@ -322,7 +324,7 @@ Reject a claim when:
   - the evidence does not support the statement
   - the statement asserts more than the evidence shows"""
 
-JUDGMENT_PROMPT = """You are gate 3 of 4. Gates 1 and 2 already passed: the shape is
+JUDGMENT_PROMPT = """You are gate 3 of 3. Gates 1 and 2 already passed: the shape is
 valid and gate 2 found every claim supported by its evidence.
 
 Your question is the one a cheap check cannot answer: is this RIGHT? Is the
