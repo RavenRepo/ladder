@@ -7,7 +7,7 @@ runaway process rather than a loop.
 Everything that spends a dispatch lands in the run record, including malformed
 replies which are neither retried nor escalated. A run record showing a clean
 stop while dispatches went unaccounted for is worse than no record at all, and
-`40-runs/` is the only thing the weekly meta-review reads.
+`40-runs/` is what the weekly meta-review reads, beside the policy state.
 """
 
 from __future__ import annotations
@@ -381,7 +381,8 @@ def _save_return(directory: pathlib.Path, ret, number: int, role: str) -> None:
 
 def write_record(result: RunResult, *, capability: str, lane: str,
                  floor_tier: str, gate_level: str) -> pathlib.Path:
-    """`40-runs/<run-id>.md` — the audit trail, and the meta-review's only input."""
+    """`40-runs/<run-id>.md` — the audit trail, and with the policy state what
+    the meta-review reads."""
     RUNS.mkdir(parents=True, exist_ok=True)
     path = RUNS / f"{result.run_id}.md"
     lines = [

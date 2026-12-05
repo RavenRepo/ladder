@@ -93,8 +93,8 @@ class Tier:
     # every subscription here scales with what the call would have cost at
     # list price. The run record must NOT read them the same way: summing a
     # subscription's API-equivalent figure under "metered" reports dollars
-    # that were never charged, and the run record is the meta-review's only
-    # input.
+    # that were never charged, and the meta-review reads the run record
+    # beside the policy state.
     billing: str = "metered"
     # A rung that may serve gate 3 and never gate 2. Gate 2 asks whether each
     # cited `path:line` EXISTS, which only a verifier holding the repo can

@@ -216,9 +216,10 @@ def check_shape(record: dict, source_text: str | None = None) -> list[str]:
 
     confidence = record.get("confidence")
     if confidence is not None:
-        # Carried for the human queue to read. Nothing automated may branch on
-        # it — see SCHEMA.md. It is still range-checked, because a model
-        # emitting 1.7 is telling you something about its grip on the schema.
+        # Read in one direction only: below LOW_CONFIDENCE (0.5) the work
+        # escalates one rung (see `run_gate`), and high confidence is ignored.
+        # It is range-checked here, because a model emitting 1.7 is telling
+        # you something about its grip on the schema.
         if not isinstance(confidence, (int, float)) or not 0.0 <= confidence <= 1.0:
             errors.append(f"confidence must be between 0 and 1, got {confidence!r}")
     return errors

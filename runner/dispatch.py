@@ -603,9 +603,9 @@ class CopilotDispatcher:
         # Read the spend BEFORE any early return. AGENTS.md invariant 6:
         # anything that spends a dispatch appears in the run record. A non-zero
         # exit after the model already ran has spent premium requests, and
-        # dropping them here under-reports RunResult.cost_usd — the run record
-        # is the meta-review's only input, so a cost it cannot see did not
-        # happen as far as every later decision is concerned.
+        # dropping them here under-reports the run record's spend — and the
+        # run record is what the meta-review reads, so a cost it cannot see
+        # did not happen as far as every later decision is concerned.
         premium = (result.get("usage") or {}).get("premiumRequests", 0) or 0
         cost = premium * COPILOT_USD_PER_PREMIUM_REQUEST
         tokens_in = _session_input_tokens(usage)

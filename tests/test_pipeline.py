@@ -527,7 +527,7 @@ class TestCopilotSurface(unittest.TestCase):
 
     def test_input_tokens_cover_the_whole_dispatch_not_the_last_call(self):
         """`lastCallInputTokens` is the tail of a multi-turn dispatch, and the
-        run record is the meta-review's only input."""
+        meta-review reads the run record."""
         summed = dispatch_mod._session_input_tokens({
             "lastCallInputTokens": 400,
             "modelMetrics": {"a": {"usage": {"inputTokens": 15_000}},
