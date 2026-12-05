@@ -16,6 +16,7 @@ import json
 import os
 import pathlib
 import random
+import re
 import subprocess
 import sys
 import tempfile
@@ -2239,6 +2240,19 @@ class TestInit(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertNotIn("created ", out)
         self.assertEqual(out.count("skipped "), len(self.STARTER))
+
+
+class TestPackaging(unittest.TestCase):
+    """What CI and the release workflow check, checked here."""
+
+    def test_ci_tests_every_python_version_the_package_lists(self):
+        """The classifiers listed 3.11 to 3.14 while CI tested 3.11 and 3.13,
+        so a release could claim versions nothing had run on."""
+        listed = re.findall(r'"Programming Language :: Python :: (3\.\d+)"',
+                            (REPO / "pyproject.toml").read_text())
+        ci = (REPO / ".github" / "workflows" / "ci.yml").read_text()
+        matrix = re.search(r"python: \[(.*)\]", ci).group(1)
+        self.assertEqual(re.findall(r'"(3\.\d+)"', matrix), listed)
 
 
 if __name__ == "__main__":
