@@ -23,7 +23,7 @@ from runner import tiers as tiers_mod             # noqa: E402
 from runner import workspace as workspace_mod     # noqa: E402
 from runner.launch import Launch, LaunchError, load_launch, list_launches  # noqa: E402
 from runner.lint import lint, lint_all                        # noqa: E402
-from runner.run import Stop, execute              # noqa: E402
+from runner.run import RUN_ID, Stop, execute      # noqa: E402
 
 GREEN, RED, DIM, BOLD, OFF = "\033[32m", "\033[31m", "\033[2m", "\033[1m", "\033[0m"
 
@@ -269,7 +269,10 @@ def cmd_review(args) -> int:
     """Assemble the weekly meta-review prompt. It proposes a diff; you apply it."""
     import datetime as dt
     cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=args.days)
-    records = sorted((ROOT / "40-runs").glob("*.md"))
+    # Run records only: the glob also caught 40-runs/README.md and this
+    # command's own previous output, which it then fed back in.
+    records = sorted(path for path in (ROOT / "40-runs").glob("*.md")
+                     if RUN_ID.fullmatch(path.stem))
     recent = [p for p in records
               if dt.datetime.fromtimestamp(p.stat().st_mtime, dt.timezone.utc) >= cutoff]
     template = _read("templates/meta-review.md")

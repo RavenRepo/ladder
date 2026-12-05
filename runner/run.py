@@ -18,6 +18,7 @@ import itertools
 import json
 import pathlib
 import random
+import re
 import traceback
 
 from . import dispatch as dispatch_mod
@@ -69,6 +70,11 @@ class RunResult:
 def _run_id(name: str) -> str:
     stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     return f"{stamp}-{name}"
+
+
+# What `_run_id` produces. 40-runs/ also holds its README and the meta-review
+# prompt, and neither is a run record.
+RUN_ID = re.compile(r"\d{8}T\d{6}Z-.+")
 
 
 def execute(*, name: str, capability: str, lane: str, floor_tier: str,

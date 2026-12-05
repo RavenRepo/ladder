@@ -78,11 +78,11 @@ def _passing(work):
                   "", True)
 
 
-def _cli(*argv, launches=None, health=None):
+def _cli(*argv, launches=None, health=None, root=None):
     """Run the `ladder` CLI in-process: (exit code, stdout, stderr).
 
     `launches` is a dict of launch name to text, written to a scratch
-    00-launches/. `health` is the probe result as {surface: live}. Outcomes are
+    00-launches/. `root`, when given, stands in for the CLI's workspace root. `health` is the probe result as {surface: live}. Outcomes are
     read from an empty scratch history, never the real one, and anything a run
     writes lands in scratch too.
     """
@@ -99,6 +99,8 @@ def _cli(*argv, launches=None, health=None):
     module = importlib.util.module_from_spec(
         importlib.util.spec_from_loader("ladder_cli", loader))
     loader.exec_module(module)
+    if root is not None:
+        module.ROOT = root
     out, err = io.StringIO(), io.StringIO()
     patch = unittest.mock.patch
     with tempfile.TemporaryDirectory() as tmp:
@@ -1923,6 +1925,26 @@ class TestSubscriptionSurfaces(unittest.TestCase):
              mock.patch.object(dispatch_mod.subprocess, "run", return_value=proc):
             ret = dispatch_mod.CopilotDispatcher()._one(work, "p")
         self.assertTrue(ret.inadmissible, ret.error)
+
+
+class TestMetaReview(unittest.TestCase):
+
+    def test_review_reads_run_records_only(self):
+        """`ladder review` globbed 40-runs/*.md, which fed it the directory's
+        README and its own previous meta-review prompt as if they were runs."""
+        with tempfile.TemporaryDirectory() as tmp:
+            runs = pathlib.Path(tmp) / "40-runs"
+            runs.mkdir()
+            (runs / "README.md").write_text("README TEXT")
+            (runs / "meta-review-prompt.md").write_text("OLD PROMPT")
+            (runs / "20261201T000000Z-triage.md").write_text("RUN RECORD")
+            code, out, _ = _cli("review", root=pathlib.Path(tmp))
+            prompt = (runs / "meta-review-prompt.md").read_text()
+        self.assertEqual(code, 0)
+        self.assertIn("RUN RECORD", prompt)
+        self.assertNotIn("README TEXT", prompt)
+        self.assertNotIn("OLD PROMPT", prompt)
+        self.assertIn("1 run records", out)
 
 
 class TestRunLoop(unittest.TestCase):
