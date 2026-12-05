@@ -1783,11 +1783,13 @@ class TestSubscriptionSurfaces(unittest.TestCase):
         self.assertTrue(ret.transport_error, ret.error)
         self.assertIsNone(ret.record)
 
-    def test_a_repo_config_cannot_reopen_writes_on_opencode(self):
+    def test_opencode_runs_a_dedicated_agent_that_denies_each_mutating_tool(self):
         """Measured: a top-level deny was undone by the target repo's own
-        opencode.json granting `agent.build` bash and edit. The dispatch has
-        to select a dedicated agent whose permissions deny each mutating tool
-        by name."""
+        opencode.json granting `agent.build` bash and edit. This checks the
+        dispatch's answer to that, the argv and the injected config: it selects
+        a dedicated agent whose permissions deny each mutating tool by name.
+        Whether opencode then honours it over a repo's config is opencode's
+        behaviour, which only a live run can show."""
         import json
         from runner.substrate import OPENCODE_AGENT
         _, calls = self._opencode(self._stream(['{"a": 1}']), self._export())
