@@ -341,7 +341,8 @@ def main() -> int:
 
     sub.add_parser(
         "clean",
-        help="delete generated run artifacts (keeps every README)"
+        help="delete generated run artifacts (keeps every README and "
+             "30-queries/needs-human.md)"
     ).set_defaults(fn=cmd_clean)
 
     p = sub.add_parser("review", help="build the weekly meta-review prompt")

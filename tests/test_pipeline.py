@@ -1386,8 +1386,20 @@ class TestCleanKeepsDocumentation(unittest.TestCase):
             self.assertFalse((root / "10-returns" / "run-1").exists())
             self.assertFalse((root / "40-runs" / "run-1.md").exists())
             self.assertFalse((root / "20-graph" / "outcomes.jsonl").exists())
-            self.assertFalse((root / "30-queries" / "needs-human.md").exists())
-            self.assertEqual(len(removed), 4)
+            self.assertEqual(len(removed), 3)
+
+    def test_clean_keeps_the_human_decisions_file(self):
+        """`ladder clean` deleted 30-queries/needs-human.md, where people write
+        their decisions. It is gitignored, so the loss could not be undone."""
+        from runner.workspace import clean
+        with tempfile.TemporaryDirectory() as tmp:
+            queue = pathlib.Path(tmp) / "30-queries" / "needs-human.md"
+            queue.parent.mkdir()
+            queue.write_text("# needs-human\n\n**Decision:** keep the floor\n")
+            removed = clean(pathlib.Path(tmp))
+            self.assertTrue(queue.exists())
+            self.assertIn("keep the floor", queue.read_text())
+        self.assertEqual(removed, [])
 
     def test_clean_resolves_its_root_at_call_time(self):
         """A module-level default would bind at import and clean the real
