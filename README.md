@@ -198,7 +198,7 @@ The thick lane has four surfaces, all CLIs billed as subscription quota, with tw
 | Surface | Families | Role | Fixed overhead |
 |---|---|---|---|
 | `claude-cli` (`claude -p`) | Claude | generates; may edit nothing (Bash/Edit/Write denied) | ~22,800 tokens |
-| `opencode` (OpenCode Go) | DeepSeek, GLM, Qwen | generates read-only; gate 2 verifier | ~1,200-1,900 tokens |
+| `opencode` (OpenCode Go) | DeepSeek, GLM, Qwen | generates read-only; gate 2 verifier; gate 3 judge for `cli-haiku-4.5` and opencode work | ~1,200-1,900 tokens |
 | `agy` (Antigravity) | Gemini | gate 3 judge only, run without the repo | ~14,500 tokens |
 | `copilot` | whatever its router picks | gate 2 verifier only; never gate 3 | ~15,700 tokens |
 
@@ -223,10 +223,10 @@ The thick lane has four surfaces, all CLIs billed as subscription quota, with tw
 
 - **Learning unit is the capability, not the query.** No per-query difficulty estimate. If instances vary too much, `needs_split` says so; split the capability.
 - **Self-reported confidence is one-directional.** Low confidence escalates; high confidence grants nothing. Verbalized confidence is biased toward overconfidence (see `docs/principles.md` section 5).
-- **Gate 3 refuses rather than using a weaker judge.** Work from the top rung has no admissible cross-family judge and goes to a human.
+- **Gate 3 refuses rather than using a weaker judge.** In the thin lane, `opus-5` and `opus-4.5` work has no peer-or-stronger GPT judge, so under `gate: full` it is filed unverified and goes to a human. In the thick lane the same happens to `cli-opus-4.5` and `cli-sonnet-4.5` work when agy is dead.
 - **The cross-family rule can't be checked on `agy` verdicts.** agy doesn't report which model answered. If it fell back to a Claude model, Claude would judge Claude's work and nothing here would notice. Re-probe after any agy update.
 - **Down-routing is riskier in the thick lane.** Multi-step failures compound; raise `floor_tier` there.
-- **Thick-lane `gate: full` hangs on `agy`.** It is the only non-Claude rung seated at rank 0, so with agy dead, gate 3 for `cli-opus-4.5` and `cli-sonnet-4.5` refuses -- the linter catches it. Its rank is declared, not measured.
+- **Thick-lane `gate: full` depends on `agy`.** It is the only non-Claude rung seated at rank 0, so with agy dead, gate 3 for `cli-opus-4.5` and `cli-sonnet-4.5` refuses -- the linter catches it. Its rank is declared, not measured.
 - **Expect the boring end of the savings range.** RouteLLM's 3.66x is measured against a random router at equal quality, not against always calling the strong model. Across 400K instances and 33 models, several published routers [fail to beat Best-Single-Model](https://arxiv.org/abs/2601.07206) (arXiv:2601.07206), and Random is competitive on math and code (arXiv:2504.07113). This workspace gates on verifiable evidence, so assume the low end. The reason to run it is that the run record answers the question for *your* workload.
 - **No per-query difficulty estimation, deliberately.** 21 routing methods across 5 benchmarks converge far below oracle (arXiv:2606.07587). The unit of learning here is the capability -- category-level signal, stated as design rather than discovered as failure.
 

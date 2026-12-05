@@ -166,8 +166,9 @@ The single most consequential structural fact.
                                                (read-only opencode)
  tools        none                             Read, Glob, Grep (+ web on
                                                claude -p)
- families     claude + gpt                     claude, deepseek, glm, qwen;
-                                               gemini judges
+ families     claude + gpt                     claude, deepseek, glm, qwen
+                                               generate; gemini and copilot
+                                               only verify
  good for     classify, extract, score,        read a repo (no edits, no
               verify, summarise                shell), multi-step work
  cheap rungs  pay off enormously               save 4.9× on a 100%-overhead floor
