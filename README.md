@@ -29,14 +29,14 @@ Python 3.11+. No dependencies outside the standard library. No build step.
 
 ```bash
 git clone https://github.com/RavenRepo/ladder.git && cd ladder
-./ladder probe                                    # what surfaces are reachable
+./ladder probe --fast                             # which surfaces answer; spends one request each
 ./ladder lint                                     # check all launches against their own gates
 ./ladder run triage-failures --dispatch mock       # full pipeline, fake agents, zero cost
 ./ladder policy                                   # what the system now believes
 python3 -m unittest discover -s tests -t .        # 101 tests, <0.1s, zero tokens
 ```
 
-Every command above is free. See [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) for the full guided walkthrough.
+`ladder probe` is the one command that spends. It sends one real request to each surface: the kirocc endpoint, `claude -p`, `copilot`, `agy` and `opencode`, and without `--fast` also `codex exec`, `pi` and `omp`. Use `--fast`. Every other command above is free. See [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) for the full guided walkthrough.
 
 ---
 
@@ -98,7 +98,7 @@ Transport failures staying out of the pass rate is load-bearing: an outage must 
 
 | Command | What it does | Spends? |
 |---|---|---|
-| `ladder probe [--fast]` | Measure which surfaces answer; writes `substrate.json` | One request per surface |
+| `ladder probe [--fast]` | Measure which surfaces answer; writes `substrate.json`. `--fast` skips `codex exec`, `pi` and `omp` | **Yes**: one request per surface |
 | `ladder tiers [--w-usd N] [--w-tokens N] [--w-seconds N]` | Print both ladders, cheapest-first under given weights | No |
 | `ladder launches` | List defined launches | No |
 | `ladder lint [launch]` | Run a launch's example through its own gate | No |
@@ -179,7 +179,7 @@ One author per directory. Numeric prefixes fix the write order.
 
 Checklist before a first real run:
 
-1. `./ladder probe` -- is anything alive?
+1. `./ladder probe --fast` -- is anything alive? (spends one request per surface)
 2. `./ladder lint <launch>` -- clean?
 3. `./ladder run <launch> --dispatch mock` -- does the pipeline work?
 4. `./ladder plan <launch>` -- is the rung it picked the one you expected?
@@ -209,7 +209,7 @@ The thick lane has four surfaces, all subscription CLIs:
 
 | Document | What it covers |
 |---|---|
-| [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) | Guided first hour -- every command is free |
+| [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) | Guided first hour -- every command but `ladder probe` is free |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Data flow, module map, mermaid diagram, how to extend |
 | [docs/GLOSSARY.md](docs/GLOSSARY.md) | Precise definitions: rung, lane, capability, deferred, ... |
 | [docs/principles.md](docs/principles.md) | Why it's built this way -- measurements and 37 citations |

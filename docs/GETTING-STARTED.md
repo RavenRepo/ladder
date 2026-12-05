@@ -1,7 +1,8 @@
 # Getting started
 
-A guided first hour. Every command here **costs nothing** — no tokens, no
-dollars — so you can run all of it before you understand any of it.
+A guided first hour. Every command here except `ladder probe` in step 1
+**costs nothing** — no tokens, no dollars — so you can run all of it before you
+understand any of it.
 
 If a term looks odd (*rung*, *lane*, *capability*, *deferred*), it's in
 [GLOSSARY.md](GLOSSARY.md). Don't guess; the words mean specific things.
@@ -29,21 +30,31 @@ Nothing is ever promoted because a model said it was confident.
 
 ```bash
 cd ladder
-./ladder probe
+./ladder probe --fast
 ```
+
+**This is the one command that spends.** It sends one real request to each
+surface: the kirocc endpoint, `claude -p`, `copilot`, `agy` and `opencode`.
+Without `--fast` it also tries `codex exec`, `pi` and `omp`. Skip this step if
+you don't want to spend anything; every later step works without it.
+
+Illustrative output (yours depends on what is installed and signed in):
 
 ```
 surface        lane   status     latency  detail
-kirocc         thin   dead             -  claude-haiku-4.5 did not answer: HTTP Error 502: Bad Gateway
-claude-cli     thick  live        5039ms  probe cost $0.0249 (this is the harness tax, not the answer)
+kirocc         thin   dead            -  claude-haiku-4.5 did not answer: HTTPError: HTTP Error 502: Bad Gateway
+claude-cli     thick  live       5039ms  probe cost $0.0249 (this is the harness tax, not the answer)
+copilot        thick  live      15412ms  1 model(s), probe cost 1 premium request(s) for one word
+agy            thick  live      16950ms  14,554 input tokens for one word
+opencode       thick  live       4380ms  answered, and a write attempt was refused
 
-1/2 surfaces live. Health written to 20-graph/substrate.json
+4/5 surfaces live. Health written to 20-graph/substrate.json
 ```
 
 **Read this output carefully — it teaches you the whole design.**
 
 - A *surface* is a way to reach models. `kirocc` is a local HTTP proxy;
-  `claude-cli` shells out to `claude -p`.
+  `claude-cli`, `copilot`, `agy` and `opencode` shell out to their CLIs.
 - `probe` doesn't read a config file. It **actually sends a request** and
   reports what came back. A model catalog is a claim; this is the capability.
 - That `$0.0249` is the cost of asking `claude -p` to say one word. It's ~100%
@@ -294,7 +305,7 @@ Work up in this order. Each step is cheap and catches things the next one
 would charge you for.
 
 ```bash
-./ladder probe                                     # is anything alive?
+./ladder probe --fast                              # is anything alive? (spends)
 ./ladder lint <launch>                             # clean?
 ./ladder run <launch> --dispatch mock              # pipeline works?
 ./ladder plan <launch>                             # right rung?

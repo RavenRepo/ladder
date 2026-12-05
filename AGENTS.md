@@ -31,7 +31,7 @@ want `SKILL.md` instead — and it's already in your prompt.
 python3 -m unittest discover -s tests -t .   # 101 tests, under a second, free
 ./ladder lint                                 # cheapest check; run after editing a launch
 ./ladder run <launch> --dispatch mock         # full pipeline, spends nothing
-./ladder probe                                # what is actually reachable
+./ladder probe --fast                         # what is reachable; spends one request per surface
 ```
 
 No build step, no dependencies outside the standard library. Python 3.11+.

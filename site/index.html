@@ -167,9 +167,9 @@
   </div>
 
   <h2>Quick start</h2>
-  <p class="muted">Python 3.11+. Standard library only. No build step, no account, no cost.</p>
+  <p class="muted">Python 3.11+. Standard library only. No build step, no account. Everything below is free except <code>ladder probe</code>, which sends one real request to each surface.</p>
 <pre><code>git clone https://github.com/RavenRepo/ladder.git &amp;&amp; cd ladder
-./ladder probe                                # which surfaces are reachable
+./ladder probe --fast                         # which surfaces answer; spends one request each
 ./ladder lint                                 # check every launch against its own gate
 ./ladder run triage-failures --dispatch mock  # full pipeline, fake agents, zero cost
 ./ladder policy                               # what the system now believes
