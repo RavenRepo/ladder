@@ -116,10 +116,13 @@ def execute(*, name: str, capability: str, lane: str, floor_tier: str,
     if risk_class == "irreversible" and gate_level != "full":
         raise ValueError(f"{name} is irreversible and runs only at gate full, "
                          f"not gate {gate_level}")
-    # Checked before anything is dispatched, so a linked folder cannot cost a
-    # run's spend before its first write is refused.
+    # Checked before anything is dispatched, so a linked folder, outcomes log
+    # or human queue cannot cost a run's spend before its first write is
+    # refused.
     for folder in ("10-returns", "20-graph", "30-queries", "40-runs"):
         workspace.ensure_inside(workspace.root() / folder)
+    for relative in ("20-graph/outcomes.jsonl", "30-queries/needs-human.md"):
+        workspace.ensure_file_inside(workspace.root() / relative)
     stop = stop or Stop()
     weights = weights or {}
     rng = random.Random(seed)
@@ -390,12 +393,12 @@ def _save_return(directory: pathlib.Path, ret, number: int, role: str) -> None:
     and attempt alone, a deferred re-dispatch (which keeps its attempt number)
     and two instances alike in their first 60 characters overwrote each other.
     """
-    workspace.ensure_inside(directory)
-    directory.mkdir(parents=True, exist_ok=True)
     slug = "".join(c if c.isalnum() or c in "-_" else "-"
                    for c in ret.work.instance)[:60]
     name = f"{number:03d}-{role}-{ret.work.tier}-{slug}-a{ret.work.attempt}.json"
     path = directory / name
+    workspace.ensure_file_inside(path)
+    directory.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({
         "role": role,
         "capability": ret.work.capability,
@@ -418,9 +421,9 @@ def write_record(result: RunResult, *, capability: str, lane: str,
     """`40-runs/<run-id>.md` — the audit trail, and with the policy state what
     the meta-review reads."""
     runs = workspace.root() / "40-runs"
-    workspace.ensure_inside(runs)
-    runs.mkdir(parents=True, exist_ok=True)
     path = runs / f"{result.run_id}.md"
+    workspace.ensure_file_inside(path)
+    runs.mkdir(parents=True, exist_ok=True)
     lines = [
         f"# {result.run_id}",
         "",

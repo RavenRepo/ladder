@@ -656,7 +656,7 @@ def probe_all(include_dead: bool = True, timeout: int = 30) -> list[Surface]:
 def write_health(surfaces: list[Surface], path: pathlib.Path | None = None) -> None:
     # Resolved at call time — see the note on `escalate()` in gate.py.
     path = path or workspace.root() / "20-graph" / "substrate.json"
-    workspace.ensure_inside(path.parent)
+    workspace.ensure_file_inside(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "checked": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),

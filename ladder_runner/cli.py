@@ -320,9 +320,11 @@ def cmd_review(args) -> int:
         body.append(f"\n## {path.name}\n\n```\n{path.read_text()}\n```\n")
     body.append("\n# CURRENT POLICY STATE\n\n```json\n"
                 + json.dumps(policy_mod.report(), indent=2) + "\n```\n")
-    if not args.out:
-        workspace_mod.ensure_inside(runs)
     out = pathlib.Path(args.out) if args.out else runs / "meta-review-prompt.md"
+    if not args.out:
+        # The default is a workspace file; an explicit --out is the user's own
+        # export and goes wherever they say.
+        workspace_mod.ensure_file_inside(out)
     out.write_text("".join(body))
     print(f"{len(recent)} run records over {args.days} days -> {out}")
     print("Feed it to a fresh-context agent. It returns a DIFF. You apply it.")

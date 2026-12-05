@@ -70,7 +70,8 @@ _workspace_root = root
 
 
 class OutsideWorkspace(ValueError):
-    """A write or a removal whose folder resolves outside the workspace."""
+    """A write or a removal that resolves outside the workspace, or a write
+    to a file that is a link."""
 
 
 def ensure_inside(folder: pathlib.Path, root: pathlib.Path | None = None) -> None:
@@ -86,6 +87,19 @@ def ensure_inside(folder: pathlib.Path, root: pathlib.Path | None = None) -> Non
     if not where.is_relative_to(base):
         raise OutsideWorkspace(f"{folder} resolves to {where}, outside the "
                                f"workspace {base}")
+
+
+def ensure_file_inside(path: pathlib.Path, root: pathlib.Path | None = None) -> None:
+    """Refuse the file `path` if it is a link or resolves outside `root`.
+
+    Checking only the folder left the file itself open: an `outcomes.jsonl`
+    linked elsewhere took every outcome after it. A link is refused even when
+    it points inside, because the writer would write wherever it points.
+    """
+    if path.is_symlink():
+        raise OutsideWorkspace(f"{path} is a link; ladder writes only to a "
+                               f"real file inside the workspace")
+    ensure_inside(path, root)
 
 
 def init(directory: str | os.PathLike) -> tuple[list[str], list[str]]:

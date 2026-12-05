@@ -2558,6 +2558,69 @@ class TestWorkspaceContainment(unittest.TestCase):
                     write(root)
                 self.assertEqual(list(outside.iterdir()), [], folder)
 
+    @contextlib.contextmanager
+    def _linked_file(self, relative, inside=False):
+        """A workspace whose file `relative`, in a real folder, is a link to a
+        file outside it, or with `inside` to another file in the workspace."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp) / "ws"
+            target = root / "elsewhere" if inside else pathlib.Path(tmp) / "outside"
+            (root / "00-launches").mkdir(parents=True)
+            (root / relative).parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("not ladder's\n")
+            (root / relative).symlink_to(target)
+            with unittest.mock.patch.object(workspace_mod, "_pinned", root):
+                yield root, target
+
+    def test_every_writer_refuses_a_linked_file(self):
+        """Each writer checked only the folder, then opened the file in it,
+        so a linked `outcomes.jsonl` took every outcome out of the workspace."""
+        work = Work("c", "i", "p", "haiku-4.5")
+        verdict = run_gate(Return(work, {"capability": "c", "instance": "i",
+                                         "claims": []}, "", True))
+        writers = [
+            ("10-returns/run/001-generator-haiku-4.5-i-a1.json",
+             lambda root: run_mod._save_return(
+                 root / "10-returns" / "run", Return(work, None, "", False),
+                 1, "generator")),
+            ("20-graph/outcomes.jsonl", lambda root: policy_mod.record(
+                Outcome("c", "haiku-4.5", "pass", "pass"))),
+            ("20-graph/substrate.json", lambda root: substrate_mod.write_health([])),
+            ("30-queries/needs-human.md",
+             lambda root: gate_mod.escalate([verdict], "run")),
+            ("40-runs/run.md", lambda root: run_mod.write_record(
+                run_mod.RunResult("run"), capability="c", lane="thin",
+                floor_tier="sonnet-5", gate_level="script")),
+        ]
+        for relative, write in writers:
+            for inside in (False, True):
+                with self._linked_file(relative, inside) as (root, target):
+                    with self.assertRaises(workspace_mod.OutsideWorkspace):
+                        write(root)
+                    self.assertEqual(target.read_text(), "not ladder's\n",
+                                     (relative, inside))
+
+    def test_a_run_refuses_a_linked_log_or_queue_before_it_dispatches(self):
+        dispatched = unittest.mock.Mock(side_effect=AssertionError("dispatched"))
+        for relative in ("20-graph/outcomes.jsonl", "30-queries/needs-human.md"):
+            with self._linked_file(relative) as (root, target), \
+                 unittest.mock.patch.object(dispatch_mod, "get", dispatched):
+                with self.assertRaises(workspace_mod.OutsideWorkspace):
+                    _execute(dispatcher_name="mock")
+                self.assertEqual(target.read_text(), "not ladder's\n", relative)
+
+    def test_review_refuses_a_linked_default_output_but_not_an_export(self):
+        """The default prompt is a workspace file; `--out` is the user's own
+        export and goes wherever they say."""
+        with self._linked_file("40-runs/meta-review-prompt.md") as (root, target):
+            code, _, err = _cli("review", root=root)
+            self.assertEqual(code, 2)
+            self.assertEqual(len(err.strip().splitlines()), 1, err)
+            self.assertEqual(target.read_text(), "not ladder's\n")
+            code, _, _ = _cli("review", "--out", str(target), root=root)
+            self.assertEqual(code, 0)
+            self.assertIn("CURRENT POLICY STATE", target.read_text())
+
     def test_clean_removes_nothing_through_a_linked_folder(self):
         for folder, name in (("40-runs", "20261205T000000Z-x.md"),
                              ("20-graph", "outcomes.jsonl")):
