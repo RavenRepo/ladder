@@ -20,7 +20,7 @@ The default configuration ships with five surfaces:
 | `claude-cli` | running `claude -p` as a subprocess | yes |
 | `opencode` | `opencode run` (OpenCode Go), forced read-only | read only |
 | `agy` | Antigravity CLI (Gemini), verifier only, no repo. It doesn't report which model answered, so the cross-family rule can't be checked on its verdicts | sandboxed |
-| `copilot` | GitHub Copilot CLI, verifier only | yes: shell and writes denied, its MCP servers not restricted |
+| `copilot` | GitHub Copilot CLI, verifier only | yes: shell and writes denied; its MCP servers stay enabled in ladder's current configuration |
 
 `kirocc` is the name used in this project for the thin-lane HTTP endpoint. Any
 server that speaks the Anthropic Messages API (`/v1/messages`, and `/v1/models`
@@ -43,8 +43,8 @@ model, is where most of your money goes.
 - **`thick`** — tools and repo access. ~22,800 tokens of overhead through
   `claude -p`, ~1,200–1,900 through read-only `opencode`. Needed
   when the work must actually *read the repo*. Every thick-lane surface is
-  denied edits and a shell; copilot can still load MCP servers ladder can't
-  restrict (see SECURITY.md).
+  denied edits and a shell; copilot's MCP servers stay enabled in ladder's
+  current configuration (see SECURITY.md).
 
 > **The one rule to remember:** pick the lane before you pick the model.
 > Lane is a 250× decision. Model is a 5× decision.

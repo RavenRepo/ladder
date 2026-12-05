@@ -25,15 +25,25 @@ Security concerns most likely to be in scope:
   local settings, and the hooks in them, from loading. Hooks in your own user
   settings still run. `ladder probe` runs `claude -p` with the same flags,
   from an empty folder. These flags need Claude Code 2.1.259 or later.
+- **`claude-cli` can't run where a managed MCP config is deployed.** If an
+  administrator has deployed a managed (enterprise) `managed-mcp.json` that
+  Claude Code can read, `--strict-mcp-config` makes Claude Code exit at
+  startup
+  ([Claude Code docs](https://code.claude.com/docs/en/managed-mcp)).
+  On such a machine `ladder probe` reports `claude-cli` dead, and no
+  `claude-cli` rung runs.
 - **`claude-cli` rungs can reach the web.** They have WebSearch and WebFetch
   allowed, so a prompt injection in the repo could make one send repo contents
   out. This is a known limit, and its fix is being decided.
 - **copilot runs with every tool allowed but two.** It needs
   `--allow-all-tools` to run unattended. ladder denies its shell and write
-  tools, and the denials take precedence, but copilot can still load its
-  built-in GitHub MCP server and any MCP server configured for it, and ladder
-  can't restrict those. It runs only as a gate 2 verifier, inside the repo
-  under work.
+  tools, and the denials take precedence. In ladder's current configuration
+  copilot's built-in GitHub MCP server and any MCP server configured for it
+  stay enabled. Copilot documents controls that turn them off
+  (`--disable-builtin-mcps` and `--disable-mcp-server`), which ladder doesn't
+  use yet
+  ([Copilot CLI reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)).
+  It runs only as a gate 2 verifier, inside the repo under work.
 
 ## Reporting a Vulnerability
 
