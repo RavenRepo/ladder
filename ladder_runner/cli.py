@@ -27,13 +27,31 @@ from .run import RUN_ID, Stop, execute
 
 # Commands that need no workspace. Every other one refuses to run outside one
 # rather than create its folders in whatever folder it was started from.
-NO_WORKSPACE = ("tiers",)
+NO_WORKSPACE = ("init", "tiers")
 
 GREEN, RED, DIM, BOLD, OFF = "\033[32m", "\033[31m", "\033[2m", "\033[1m", "\033[0m"
 
 
 def _c(text: str, colour: str) -> str:
     return f"{colour}{text}{OFF}" if sys.stdout.isatty() else text
+
+
+# --- init -----------------------------------------------------------------
+
+def cmd_init(args) -> int:
+    """Create a workspace from the starter files. Never overwrites a file."""
+    try:
+        created, skipped = workspace_mod.init(args.dir)
+    except OSError as exc:
+        print(f"ladder init: {exc}", file=sys.stderr)
+        return 2
+    for name in created:
+        print(f"created {name}")
+    for name in skipped:
+        print(f"skipped {name} (already there)")
+    where = pathlib.Path(args.dir).expanduser().resolve()
+    print(f"\nworkspace: {where}. cd into it, or pass --root to any command.")
+    return 0
 
 
 # --- probe ----------------------------------------------------------------
@@ -310,6 +328,11 @@ def main(argv: list[str] | None = None) -> int:
                         help="the workspace (default: a clone's own folder, "
                              "else LADDER_HOME, else the current folder)")
     sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("init", help="create a workspace from the starter files "
+                                    "(never overwrites one)")
+    p.add_argument("dir")
+    p.set_defaults(fn=cmd_init)
 
     p = sub.add_parser("probe", help="measure which surfaces are reachable "
                                      "(SPENDS: a real model call on each surface)")

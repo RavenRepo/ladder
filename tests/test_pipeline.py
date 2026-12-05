@@ -2108,7 +2108,7 @@ class TestWorkspaceRoot(unittest.TestCase):
             self.assertEqual(workspace_mod.root().resolve(),
                              pathlib.Path(here).resolve())
 
-    def test_every_command_but_tiers_refuses_outside_a_workspace(self):
+    def test_every_command_but_init_and_tiers_refuses_outside_a_workspace(self):
         """An installed copy run from any folder would otherwise create
         00-launches/, 20-graph/ and the rest there, or clean it."""
         commands = (["probe"], ["policy"], ["launches"], ["lint"], ["plan", "x"],
@@ -2149,6 +2149,72 @@ class TestWorkspaceRoot(unittest.TestCase):
             _, out, _ = _cli("--root", other, "lint", root=pathlib.Path(clone))
         self.assertIn("in-other", out)
         self.assertNotIn("in-clone", out)
+
+
+class TestInit(unittest.TestCase):
+    """`ladder init`: how an installed copy gets a workspace."""
+
+    STARTER = ["00-launches/triage-failures.md", "10-returns/README.md",
+               "20-graph/README.md", "30-queries/README.md", "40-runs/README.md",
+               "CONSTRAINTS.md", "SKILL.md", "templates/meta-review.md"]
+
+    def test_the_starter_files_match_the_clone(self):
+        """A clone reads the files at its root and an installed copy reads the
+        package's starter copies. Unchecked, the two drift apart, and a missing
+        SKILL.md dispatches work with no procedure, because a run reads a
+        missing file as empty."""
+        starter = workspace_mod.STARTER
+        names = sorted(str(path.relative_to(starter))
+                       for path in starter.rglob("*") if path.is_file())
+        self.assertEqual(names, self.STARTER)
+        for name in names:
+            self.assertEqual((starter / name).read_bytes(),
+                             (REPO / name).read_bytes(),
+                             f"{name} differs from its copy at the repo root")
+
+    def test_init_then_lint_and_a_mock_run_write_only_into_the_workspace(self):
+        """What a new user of an installed copy does first. Nothing may land in
+        the folder it was started from, in the clone, or in the package."""
+        def snapshot():
+            return {path: path.stat().st_mtime_ns
+                    for folder in ("00-launches", "10-returns", "20-graph",
+                                   "30-queries", "40-runs", "ladder_runner")
+                    for path in (REPO / folder).rglob("*")
+                    if "__pycache__" not in path.parts}
+
+        with tempfile.TemporaryDirectory() as here, \
+             mock.patch.object(workspace_mod, "_pinned", None), \
+             mock.patch.dict(os.environ), \
+             mock.patch("subprocess.run", side_effect=AssertionError("a real CLI ran")), \
+             mock.patch("urllib.request.urlopen",
+                        side_effect=AssertionError("a real HTTP call was made")), \
+             contextlib.chdir(here), contextlib.redirect_stdout(io.StringIO()):
+            os.environ.pop("LADDER_HOME", None)
+            before = snapshot()
+            self.assertEqual(cli_mod.main(["init", "ws"]), 0)
+            self.assertEqual(cli_mod.main(["--root", "ws", "lint"]), 0)
+            self.assertEqual(cli_mod.main(["--root", "ws", "run", "triage-failures",
+                                           "--dispatch", "mock", "--seed", "0"]), 0)
+            self.assertEqual(snapshot(), before)
+            self.assertEqual(os.listdir(here), ["ws"])
+            ws = pathlib.Path(here, "ws")
+            self.assertTrue((ws / "20-graph" / "outcomes.jsonl").exists())
+            self.assertEqual(len(list((ws / "40-runs").glob("*-triage-failures.md"))), 1)
+            self.assertEqual(len(list((ws / "10-returns").glob("*-triage-failures"))), 1)
+
+    def test_init_never_overwrites_and_lists_what_it_skipped(self):
+        """Run over a workspace in use, init must not undo an edit."""
+        with tempfile.TemporaryDirectory() as tmp:
+            (pathlib.Path(tmp) / "SKILL.md").write_text("mine")
+            code, out, _ = _cli("init", tmp)
+            self.assertEqual(code, 0)
+            self.assertEqual((pathlib.Path(tmp) / "SKILL.md").read_text(), "mine")
+            self.assertIn("skipped SKILL.md", out)
+            self.assertEqual(out.count("created "), len(self.STARTER) - 1)
+            code, out, _ = _cli("init", tmp)
+        self.assertEqual(code, 0)
+        self.assertNotIn("created ", out)
+        self.assertEqual(out.count("skipped "), len(self.STARTER))
 
 
 if __name__ == "__main__":
