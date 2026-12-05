@@ -104,7 +104,8 @@ def execute(*, name: str, capability: str, lane: str, floor_tier: str,
     result = RunResult(run_id=run_id)
     saved_to = workspace.root() / "10-returns" / run_id
 
-    surfaces = set(live_surfaces()) or None
+    live = live_surfaces()
+    surfaces = None if live is None else set(live)
     if dispatcher_name == "mock":
         surfaces = None                     # the mock has no surface to be live
     generate_on = _generation_surfaces(surfaces, dispatcher_name)
@@ -320,11 +321,16 @@ def _generation_surfaces(surfaces: set[str] | None,
     An override to a real surface narrows generation to that surface: with
     opencode rungs in the thick lane, `--dispatch claude-cli` would otherwise
     hand `claude -p` an opencode model id and file the refusal as transport.
-    Verifiers are not narrowed — that would take away the cross-family check.
+    It narrows; it does not revive. An override to a surface the probe found
+    dead leaves nothing to generate on, and only unknown health (None) lets
+    the override stand alone. Verifiers are not narrowed — that would take
+    away the cross-family check.
     """
     if dispatcher_name in (None, "mock"):
         return surfaces
-    return {dispatcher_name}
+    if surfaces is None:
+        return {dispatcher_name}
+    return surfaces & {dispatcher_name}
 
 
 def _note(result: RunResult, text: str) -> None:

@@ -1899,6 +1899,36 @@ class TestSubscriptionSurfaces(unittest.TestCase):
         self.assertEqual([tiers.BY_NAME[work.tier].surface
                           for work, _ in verifier.calls], ["opencode"])
 
+    def test_a_dispatch_override_never_revives_a_dead_surface(self):
+        """The override replaced the live set instead of narrowing it, so with
+        claude-cli dead and opencode live, `--dispatch claude-cli` still
+        dispatched to claude-cli."""
+        generator = _Replies(_passing)
+        with _scratch_workspace(live={"opencode"}), \
+             unittest.mock.patch.object(dispatch_mod, "get", generator):
+            result = _execute(lane="thick", floor_tier="cli-haiku-4.5",
+                              dispatcher_name="claude-cli")
+        self.assertEqual(generator.calls, [])
+        self.assertEqual(result.unfinished, ["alpha"])
+
+    def test_an_empty_live_set_is_nothing_live_and_only_no_record_is_unknown(self):
+        """A probe that found nothing live left an empty set, which the run
+        read as "no health record" and dispatched everywhere."""
+        generator = _Replies(_passing)
+        with _scratch_workspace(live=set()) as root, \
+             unittest.mock.patch.object(dispatch_mod, "get", generator):
+            result = _execute()
+            health = root / "20-graph" / "substrate.json"
+            self.assertIsNone(substrate_mod.available(health))
+            health.parent.mkdir(exist_ok=True)
+            health.write_text(json.dumps({"surfaces": [
+                {"name": "kirocc", "available": False}]}))
+            self.assertEqual(substrate_mod.available(health), [])
+        self.assertEqual(generator.calls, [])
+        self.assertEqual(result.unfinished, ["alpha"])
+        self.assertEqual(run_mod._generation_surfaces(None, "claude-cli"),
+                         {"claude-cli"})
+
     def test_an_escalation_off_the_override_surface_is_refused(self):
         """A quality failure climbs to the next rung up, which can be on
         another surface. Under `--dispatch opencode` that rung's model id went

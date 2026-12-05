@@ -648,5 +648,10 @@ def read_health(path: pathlib.Path | None = None) -> dict:
         return {"checked": None, "surfaces": [], "corrupt": True}
 
 
-def available(path: pathlib.Path | None = None) -> list[str]:
+def available(path: pathlib.Path | None = None) -> list[str] | None:
+    """The surfaces the last probe found live, or None when no probe has
+    written a health record. None is unknown; an empty list is nothing live."""
+    path = path or workspace.root() / "20-graph" / "substrate.json"
+    if not path.exists():
+        return None
     return [s["name"] for s in read_health(path).get("surfaces", []) if s.get("available")]

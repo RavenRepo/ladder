@@ -70,7 +70,7 @@ def lint(launch: Launch) -> list[str]:
         # Without this the thick lane's whole gate hangs on one optional
         # third-party binary and the cheapest check in the workspace is silent
         # about it.
-        live = set(substrate.available())
+        live = set(substrate.available() or ())
         for here in generators:
             others = [t for t in counter_family(here.name)
                       if not live or t.surface in live]

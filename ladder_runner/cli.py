@@ -88,7 +88,7 @@ def cmd_probe(args) -> int:
 def cmd_tiers(args) -> int:
     """Print the ladder as the policy sees it, under the weights you pass."""
     weights = _weights(args)
-    live = set(substrate_mod.available())
+    live = set(substrate_mod.available() or ())
     for lane in ("thin", "thick"):
         print(f"\n{BOLD}{lane} lane{OFF}" if sys.stdout.isatty() else f"\n{lane} lane")
         print(f"  {'rung':<20} {'family':<8} {'rank':<5} {'usd':>8} "
@@ -191,7 +191,8 @@ def cmd_lint(args) -> int:
 def cmd_plan(args) -> int:
     """What a run would dispatch, without dispatching it. Spends nothing."""
     launch = load_launch(args.launch)
-    live = set(substrate_mod.available()) or None
+    live = substrate_mod.available()
+    live = None if live is None else set(live)
     outcomes = policy_mod.load()
     rng = random.Random(0)
     print(f"{launch.name}: {launch.capability} · {len(launch.instances)} instances")
@@ -230,7 +231,7 @@ def cmd_run(args) -> int:
         return 2
     dispatcher = args.dispatch
     if dispatcher != "mock":
-        live = set(substrate_mod.available())
+        live = set(substrate_mod.available() or ())
         if not live:
             print(_c("no live surface at all. Run `ladder probe` first.", RED))
             return 1
