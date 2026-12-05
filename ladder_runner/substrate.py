@@ -119,6 +119,34 @@ OPENCODE_READONLY_CONFIG = json.dumps({
 })
 
 
+# Tools a thick-lane claude -p worker may hold, passed as `--tools` as well,
+# which makes them the whole built-in set. `--restricted` would look right and
+# is wrong, because it strips WebFetch and an allow list cannot put back what
+# restricted mode removed.
+THICK_ALLOWED = ["Read", "Glob", "Grep", "WebSearch", "WebFetch", "ToolSearch"]
+THICK_DENIED = ["Bash", "Edit", "Write", "NotebookEdit", "Agent", "Skill"]
+
+# Every claude -p call carries these, the probe's as well as the dispatcher's,
+# so the health check runs under the configuration work runs under. Needs
+# Claude Code 2.1.259 or later, the release that added --permission-prompts;
+# the other flags here are older.
+CLAUDE_CLI_SAFETY_FLAGS = [
+    # The built-in tools the session has at all. --allowed-tools only decides
+    # which tools run without a prompt.
+    "--tools", ",".join(THICK_ALLOWED),
+    "--allowed-tools", *THICK_ALLOWED,
+    "--disallowed-tools", *THICK_DENIED,
+    # No MCP server: none is passed with --mcp-config, and this ignores every
+    # one configured elsewhere.
+    "--strict-mcp-config",
+    # User settings only, so a project's own settings, and the hooks in them,
+    # do not load.
+    "--setting-sources", "user",
+    # An unattended agent has no approval surface. The allow list above is
+    # what keeps deny-everything from denying its own tools.
+    "--permission-prompts", "none",
+]
+
 # Copilot's names for the two capabilities the thick lane must not have. The
 # claude-cli adapter denies Bash/Edit/Write; these are the same two doors.
 COPILOT_DENIED = ["shell", "write"]
@@ -301,14 +329,15 @@ def probe_claude_cli(timeout: int = 180) -> Surface:
 
     started = time.monotonic()
     try:
-        proc = subprocess.run(
-            ["claude", "-p", "Say OK", "--output-format", "json",
-             "--model", "claude-haiku-4-5-20251001",
-             "--permission-prompts", "none",
-             "--disallowed-tools", "Bash", "Edit", "Write"],
-            capture_output=True, text=True, timeout=timeout,
-            stdin=subprocess.DEVNULL,
-        )
+        # Run as the dispatcher runs it, from an empty folder, so no project's
+        # settings or hooks are in play.
+        with tempfile.TemporaryDirectory() as empty:
+            proc = subprocess.run(
+                ["claude", "-p", "Say OK", "--output-format", "json",
+                 "--model", "claude-haiku-4-5-20251001", *CLAUDE_CLI_SAFETY_FLAGS],
+                capture_output=True, text=True, timeout=timeout, cwd=empty,
+                stdin=subprocess.DEVNULL,
+            )
     except subprocess.TimeoutExpired:
         surface.detail = f"no answer within {timeout}s"
         return surface

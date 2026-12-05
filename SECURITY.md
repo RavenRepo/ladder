@@ -23,7 +23,8 @@ Security concerns most likely to be in scope:
   only built-in tools; `--strict-mcp-config`, with no `--mcp-config`, loads
   no MCP server; and `--setting-sources user` keeps the repo's project and
   local settings, and the hooks in them, from loading. Hooks in your own user
-  settings still run. These flags need Claude Code 2.1.259 or later.
+  settings still run. `ladder probe` runs `claude -p` with the same flags,
+  from an empty folder. These flags need Claude Code 2.1.259 or later.
 - **`claude-cli` rungs can reach the web.** They have WebSearch and WebFetch
   allowed, so a prompt injection in the repo could make one send repo contents
   out. This is a known limit, and its fix is being decided.

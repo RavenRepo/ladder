@@ -638,6 +638,32 @@ class TestCopilotSurface(unittest.TestCase):
                             os.path.realpath(os.getcwd()))
         self.assertEqual(seen.get("stdin"), subprocess.DEVNULL)
 
+    def test_the_claude_probe_carries_the_dispatchers_safety_flags(self):
+        """The probe ran claude -p in the current folder with two of the
+        dispatcher's flags: no fixed tool set, MCP servers and the project's
+        own settings and hooks loaded. The health check must run as work runs."""
+        seen = {}
+
+        def fake_run(argv, **kwargs):
+            cwd = kwargs.get("cwd")
+            seen.update(kwargs, argv=argv, listing=os.listdir(cwd) if cwd else None)
+            return types.SimpleNamespace(stdout="", stderr="", returncode=0)
+
+        with unittest.mock.patch("shutil.which", return_value="/x/claude"), \
+             unittest.mock.patch("subprocess.run", side_effect=fake_run):
+            substrate_mod.probe_claude_cli()
+        dispatched = dispatch_mod.ClaudeCliDispatcher()._command("p", "m")
+        for argv in (dispatched, seen["argv"]):
+            joined = " ".join(argv)
+            self.assertIn(" ".join(substrate_mod.CLAUDE_CLI_SAFETY_FLAGS), joined)
+            for flag in ("--tools", "--strict-mcp-config", "--setting-sources",
+                         "--permission-prompts"):
+                self.assertIn(flag, argv)
+        self.assertEqual(seen["listing"], [])
+        self.assertNotEqual(os.path.realpath(seen["cwd"]),
+                            os.path.realpath(os.getcwd()))
+        self.assertEqual(seen.get("stdin"), subprocess.DEVNULL)
+
     def test_the_premium_request_is_priced_not_discarded(self):
         """Copilot meters premium requests, not dollars. Recording zero would
         make every thick dispatch look free to the policy."""
