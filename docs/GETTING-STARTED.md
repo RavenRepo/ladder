@@ -320,6 +320,9 @@ removed 20-graph/substrate.json
 4 generated artifacts removed. Outcome history is now empty — the policy has forgotten everything.
 ```
 
+The `20-graph/substrate.json` line appears only if you ran `ladder probe` in
+step 1. Without it, `clean` removes 3 generated artifacts.
+
 `clean` keeps `30-queries/needs-human.md`. It holds decisions a human wrote,
 and nothing can regenerate them.
 
