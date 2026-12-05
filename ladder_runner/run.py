@@ -69,6 +69,26 @@ def _run_id(name: str) -> str:
     return f"{stamp}-{name}"
 
 
+def _new_run(name: str) -> tuple[str, pathlib.Path]:
+    """A run id no other run has, and its returns folder, created exclusively.
+
+    The id is stamped to the second, so two runs of one launch in the same
+    second shared it, and the second's returns and run record overwrote the
+    first's. Whichever run creates the folder first keeps the stamp; the next
+    gets `-2`, and so on.
+    """
+    stamp = _run_id(name)
+    returns = workspace.root() / "10-returns"
+    returns.mkdir(parents=True, exist_ok=True)
+    for number in itertools.count(1):
+        run_id = stamp if number == 1 else f"{stamp}-{number}"
+        try:
+            (returns / run_id).mkdir()
+        except FileExistsError:
+            continue
+        return run_id, returns / run_id
+
+
 # What `_run_id` produces. 40-runs/ also holds its README and the meta-review
 # prompt, and neither is a run record.
 RUN_ID = re.compile(r"\d{8}T\d{6}Z-.+")
@@ -104,9 +124,8 @@ def execute(*, name: str, capability: str, lane: str, floor_tier: str,
     weights = weights or {}
     rng = random.Random(seed)
     started = dt.datetime.now(dt.timezone.utc)
-    run_id = _run_id(name)
+    run_id, saved_to = _new_run(name)
     result = RunResult(run_id=run_id)
-    saved_to = workspace.root() / "10-returns" / run_id
 
     live = live_surfaces()
     surfaces = None if live is None else set(live)

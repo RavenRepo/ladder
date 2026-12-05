@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
+import datetime
 import hashlib
 import io
 import json
@@ -2118,6 +2119,27 @@ class TestRunLoop(unittest.TestCase):
                          ["generator", "generator", "verifier", "verifier"])
         self.assertEqual({r["instance"] for r in saved}, set(twins))
         self.assertTrue(all("sonnet-5" in n or "gpt" in n for n in names), names)
+
+    def test_two_runs_in_the_same_second_get_their_own_ids(self):
+        """The run id is stamped to the second, so two runs of one launch in
+        the same second shared one, and the second's returns and run record
+        overwrote the first's."""
+        class Frozen(datetime.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2026, 12, 5, tzinfo=tz)
+
+        clock = types.SimpleNamespace(datetime=Frozen, timezone=datetime.timezone)
+        clean = {"defect_rate": 0.0, "stubborn_rate": 0.0}
+        with _scratch_workspace() as root, \
+             unittest.mock.patch.object(run_mod, "dt", clock):
+            first = _execute(dispatcher_name="mock", dispatcher_kwargs=clean)
+            second = _execute(dispatcher_name="mock", dispatcher_kwargs=clean)
+            returns = list((root / "10-returns").rglob("*.json"))
+            records = list((root / "40-runs").glob("*.md"))
+        self.assertEqual(first.run_id, "20261205T000000Z-t")
+        self.assertEqual(second.run_id, "20261205T000000Z-t-2")
+        self.assertEqual((len(returns), len(records)), (2, 2))
 
     def test_the_model_and_any_caveat_reach_the_record(self):
         """The answering model was never saved, and a return accepted with a
