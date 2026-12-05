@@ -1536,17 +1536,38 @@ class TestSubscriptionSurfaces(unittest.TestCase):
                       dispatch_mod.build_prompt(work, surface="claude-cli", **common))
 
     def test_subscription_quota_is_not_reported_as_charged(self):
-        """claude -p reports `total_cost_usd` on a subscription too, and
-        opencode reports Go's API-equivalent cost. Summed under "metered", the
-        run record would show dollars no account was charged."""
+        """claude -p reports `total_cost_usd` on a subscription too, opencode
+        reports Go's API-equivalent cost, and copilot's premium requests come
+        out of the plan's allowance. Summed under "metered", the run record
+        would show dollars no account was charged; copilot's $0.04 was. A rung
+        that really is metered still lands under charged."""
+        import dataclasses as _dc
         from runner.run import RunResult, _charge
+        metered = _dc.replace(tiers.BY_NAME["cli-haiku-4.5"], name="api-haiku",
+                              billing="metered")
         result = RunResult(run_id="r")
-        _charge(result, Return(Work("c", "i", "p", "oc-deepseek-v4-pro"), {}, "", True,
-                               cost_usd=0.25))
-        _charge(result, Return(Work("c", "i", "p", "copilot-auto"), {}, "", True,
-                               cost_usd=0.04))
-        self.assertAlmostEqual(result.quota_usd, 0.25)
-        self.assertAlmostEqual(result.cost_usd, 0.04)
+        with unittest.mock.patch.dict(tiers.BY_NAME, {"api-haiku": metered}):
+            for tier, usd in (("oc-deepseek-v4-pro", 0.25), ("copilot-auto", 0.04),
+                              ("api-haiku", 0.5)):
+                _charge(result, Return(Work("c", "i", "p", tier), {}, "", True,
+                                       cost_usd=usd))
+        self.assertAlmostEqual(result.quota_usd, 0.29)
+        self.assertAlmostEqual(result.cost_usd, 0.5)
+
+    def test_an_agy_return_says_its_spend_is_unknown(self):
+        """agy reports no price, so every agy return recorded $0 with nothing
+        to say that zero meant "not reported" rather than free."""
+        import json
+        with unittest.mock.patch.object(dispatch_mod.shutil, "which", return_value="/x"), \
+             unittest.mock.patch.object(dispatch_mod.subprocess, "run",
+                                        return_value=self._proc(json.dumps({
+                                            "status": "SUCCESS",
+                                            "response": '{"ok": true}'}))):
+            ret = dispatch_mod.AgyDispatcher()._one(
+                Work("gate:judgment", "i", "", "agy-gemini-3.1-pro"), "p")
+        self.assertTrue(ret.ok)
+        self.assertEqual(ret.cost_usd, 0.0)
+        self.assertIn("spend unknown", ret.error or "")
 
 
     # --- review fixes -------------------------------------------------------

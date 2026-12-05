@@ -226,10 +226,13 @@ LADDER: tuple[Tier, ...] = (
     # 52 of 300 dispatches from a cli-opus-4.5 floor. An earlier draft of this
     # comment claimed the price prevented that. It did not; only the flag does.
     #
-    # The usd figure is one request at GitHub's published overage rate, the
-    # marginal cost once the monthly allowance is gone. Inside the allowance it
-    # is nearer zero. It is recorded for the run record's arithmetic, not to
-    # influence routing, which is now impossible by construction.
+    # Billed as `subscription`: premium requests come out of the plan's
+    # monthly allowance. The usd figure is one request at GitHub's published
+    # overage rate, the marginal cost once the allowance is gone, used as the
+    # API-equivalent price of the quota spent. Filed as metered, it put dollars
+    # in the run record that no account was charged. It is recorded for the run
+    # record's arithmetic, not to influence routing, which is now impossible by
+    # construction.
     Tier("copilot-auto", "copilot", "auto", Lane.THICK, "copilot", 5,
          Cost(0.04, 15_690, 15.4),
          "The model is 'auto' because that is the only value copilot's --model "
@@ -238,7 +241,7 @@ LADDER: tuple[Tier, ...] = (
          "reach IS the router. Rank 5 keeps it off gate 3 for that reason. usd "
          "is 1 premium request at GitHub's published overage rate, NOT measured "
          "on this account; tokens_in and seconds are measured.",
-         verifier_only=True),
+         verifier_only=True, billing="subscription"),
 
     # --- thick lane · agy (Antigravity) · Gemini family, verifier only ------
     # The first non-Claude rung strong enough to JUDGE thick-lane work. Before

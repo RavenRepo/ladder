@@ -708,6 +708,11 @@ class AgyDispatcher:
                           time.monotonic() - started, transport_error=True)
 
         seconds = time.monotonic() - started
+        # agy reports no price. Zero here is "not reported", and every return
+        # says so, as opencode's do when its export fails, so that a $0 in the
+        # run record is not read as free. tokens_in is the figure the run
+        # record can stand behind.
+        unknown = " (spend unknown: agy reports no price)"
         try:
             envelope = json.loads(proc.stdout)
         except json.JSONDecodeError:
@@ -715,25 +720,25 @@ class AgyDispatcher:
         if not isinstance(envelope, dict):
             return Return(work, None, proc.stdout, False,
                           f"agy did not return a json object (exit "
-                          f"{proc.returncode}): {proc.stderr.strip()[:200]}",
-                          seconds, transport_error=True)
+                          f"{proc.returncode}): {proc.stderr.strip()[:200]}"
+                          f"{unknown}", seconds, transport_error=True)
         usage = envelope.get("usage")
         usage = usage if isinstance(usage, dict) else {}
         tokens_in = _as_int(usage.get("input_tokens")) + _as_int(
             usage.get("cache_read_tokens"))
-        # agy reports no price. Zero here is "not reported", and tokens_in is
-        # the figure the run record can stand behind.
         if envelope.get("status") != "SUCCESS":
             return Return(work, None, proc.stdout, False,
-                          f"agy status {envelope.get('status')!r}",
+                          f"agy status {envelope.get('status')!r}{unknown}",
                           seconds, 0.0, tokens_in, transport_error=True)
 
         text = envelope.get("response") or ""
         record = extract_json(text)
         if record is None:
-            return Return(work, None, text, False, "no json object in the reply",
+            return Return(work, None, text, False,
+                          f"no json object in the reply{unknown}",
                           seconds, 0.0, tokens_in)
-        return Return(work, record, text, True, None, seconds, 0.0, tokens_in)
+        return Return(work, record, text, True, unknown.strip(), seconds, 0.0,
+                      tokens_in)
 
     def run(self, works: list[tuple[Work, str]]) -> list[Return]:
         return _pool(self._one, works, self.concurrency)
