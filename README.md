@@ -25,14 +25,24 @@ The run record answers the question for *your* workload. "The expensive rung was
 
 ## Quick start
 
-Python 3.11+. No dependencies outside the standard library. No build step.
+Python 3.11+. No dependencies outside the standard library.
+
+```bash
+pipx install ravenrepo-ladder
+ladder init ~/ladder-work && cd ~/ladder-work     # a workspace; any folder will do
+ladder probe --fast                               # which surfaces answer; spends one request each
+ladder lint                                       # check all launches against their own gates
+ladder run triage-failures --dispatch mock        # full pipeline, fake agents, zero cost
+ladder policy                                     # what the system now believes
+```
+
+The package is `ravenrepo-ladder`. `pipx install ladder` installs a different project. `ladder init` creates a workspace: the numbered folders, a first launch, `SKILL.md`, `CONSTRAINTS.md` and the meta-review template. Commands then run in the workspace given by `--root`, else `LADDER_HOME`, else the current folder: see [Which workspace](#which-workspace).
+
+To work on ladder itself, clone it instead. A clone is its own workspace, and `./ladder` runs the same commands with no install or build step:
 
 ```bash
 git clone https://github.com/RavenRepo/ladder.git && cd ladder
-./ladder probe --fast                             # which surfaces answer; spends one request each
-./ladder lint                                     # check all launches against their own gates
 ./ladder run triage-failures --dispatch mock       # full pipeline, fake agents, zero cost
-./ladder policy                                   # what the system now believes
 python3 -m unittest discover -s tests -t .        # the test suite: under a second, zero tokens
 ```
 
@@ -99,6 +109,8 @@ Transport failures staying out of the pass rate is load-bearing: an outage must 
 
 | Command | What it does | Spends? |
 |---|---|---|
+| `ladder init <dir>` | Create a workspace in `<dir>`, making the folder if it is missing: the numbered folders and their READMEs, the `triage-failures` launch, `SKILL.md`, `CONSTRAINTS.md` and the meta-review template. Never overwrites a file; lists what it created and what it skipped | No |
+| `ladder --version` | Print the version | No |
 | `ladder probe [--fast]` | Measure which surfaces answer; writes `substrate.json`. `--fast` skips `codex exec`, `pi` and `omp` | **Yes**: one request per surface |
 | `ladder tiers [--w-usd N] [--w-tokens N] [--w-seconds N]` | Print both ladders, cheapest-first under given weights | No |
 | `ladder launches` | List defined launches | No |
@@ -108,6 +120,16 @@ Transport failures staying out of the pass rate is load-bearing: an outage must 
 | `ladder clean` | Delete generated artifacts; keeps every README and `30-queries/needs-human.md`. **Erases policy memory** | No |
 | `ladder review [--days 7] [--out FILE]` | Build the weekly meta-review prompt | No |
 | `ladder policy` | Show current pass rates and promotion state per capability | No |
+
+### Which workspace
+
+Every command except `init` and `tiers` works in a workspace, found in this order:
+
+1. `--root DIR`, a global option, so it goes before the command: `ladder --root ~/ladder-work lint`;
+2. the folder named by the `LADDER_HOME` environment variable;
+3. the current folder.
+
+A folder without `00-launches/` is not a workspace. A command run there prints one line and exits 2 instead of creating folders. `./ladder` in a clone uses the clone as its workspace and ignores `LADDER_HOME`; `--root` still points it elsewhere.
 
 ---
 
@@ -182,11 +204,11 @@ One author per directory. Numeric prefixes fix the write order.
 
 Checklist before a first real run:
 
-1. `./ladder probe --fast` -- is anything alive? (spends one request per surface)
-2. `./ladder lint <launch>` -- clean?
-3. `./ladder run <launch> --dispatch mock` -- does the pipeline work?
-4. `./ladder plan <launch>` -- is the rung it picked the one you expected?
-5. `./ladder run <launch> --dispatch auto --gate script --cap 8` -- small, gate 1 only
+1. `ladder probe --fast` -- is anything alive? (spends one request per surface)
+2. `ladder lint <launch>` -- clean?
+3. `ladder run <launch> --dispatch mock` -- does the pipeline work?
+4. `ladder plan <launch>` -- is the rung it picked the one you expected?
+5. `ladder run <launch> --dispatch auto --gate script --cap 8` -- small, gate 1 only
 6. Read `40-runs/`. Then widen the cap, then raise the gate.
 
 ### Surfaces and `kirocc`
@@ -246,7 +268,7 @@ Most routers predict per-query difficulty. `ladder` learns per capability (a rec
 The same model cost about 250x more through `claude -p` than through a plain HTTP endpoint, because the CLI adds about 22,800 tokens of harness to every call. A tier is a *(surface, model)* pair for that reason.
 
 **What does it take to try it?**
-Python 3.11+ and nothing else. The mock dispatcher runs the full pipeline for free, and the test suite runs in under a second with no network and no tokens.
+Python 3.11+ and `pipx install ravenrepo-ladder`; it has no other dependencies. The mock dispatcher runs the full pipeline for free, and the test suite runs in under a second with no network and no tokens.
 
 ## Contributing
 

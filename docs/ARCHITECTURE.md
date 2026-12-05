@@ -110,7 +110,12 @@ cli.py ............. CLI. Argument parsing and printing. No logic.
   ├── tiers.py ....... THE LADDER. Rungs, costs, climb order, family pairing.
   │                    Pure data + ordering. No I/O.
   │
-  └── substrate.py ... WHAT IS REACHABLE. Probes surfaces, writes health.
+  ├── substrate.py ... WHAT IS REACHABLE. Probes surfaces, writes health.
+  │
+  └── workspace.py ... WHERE. Finds the workspace root on every call, never
+                       at import: --root or a clone's own folder, then
+                       LADDER_HOME, then the current folder. Creates a
+                       workspace (init) and empties one (clean).
                        No dependencies. The bottom of the stack.
 ```
 
@@ -124,9 +129,10 @@ cli.py ............. CLI. Argument parsing and printing. No logic.
   70 milliseconds.
 - **`gate.py` never generates.** It only ever judges a `Return` it didn't
   produce. The only dispatches it makes are verifier calls at gates 2 and 3.
-- **`substrate.py` imports nothing from the project.** It's the only module
-  that knows a surface can be down, and everything above it treats availability
-  as data.
+- **`substrate.py` imports nothing from the project** but `workspace.py`,
+  which tells it where to write the health file. It's the only module that
+  knows a surface can be down, and everything above it treats availability as
+  data.
 
 ---
 

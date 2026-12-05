@@ -15,8 +15,11 @@ python3 -m unittest discover -s tests -t .   # under a second, free
 ./ladder run triage-failures --dispatch mock  # full pipeline, spends nothing
 ```
 
-**Prerequisites:** Python 3.11+. Nothing else. No `pip install`, no build
-step, no dependencies outside the standard library.
+**Prerequisites:** Python 3.11+. Nothing else: no dependencies outside the
+standard library, and a clone runs as it is, with no install or build step.
+`./ladder` uses the clone as its workspace and ignores `LADDER_HOME`; an
+explicit `--root` still points it elsewhere. To use ladder rather than change
+it, install it instead: `pipx install ravenrepo-ladder` (see the README).
 
 The mock dispatch exercises the pipeline — tier selection, dispatch, gate 1,
 retries, recording — without spending tokens or dollars. It spends nothing at
@@ -159,6 +162,14 @@ order** — the ladder's economics depend on free checks running first.
 4. Run a small real dispatch with `--gate script` to confirm the surface
    handles it.
 
+### Change a file that `ladder init` copies
+
+`ladder_runner/starter/` holds what `ladder init` copies into a new workspace:
+`SKILL.md`, `CONSTRAINTS.md`, `templates/meta-review.md`,
+`00-launches/triage-failures.md` and the numbered folders' READMEs. Each is a
+copy of the file at the repo root, which is what a clone uses. Change both; a
+test fails until they match.
+
 ---
 
 ## Pull request process
@@ -185,7 +196,10 @@ invariants still hold.
 
 Open an issue on GitHub. Include:
 
-- **The command you ran** — the full `./ladder ...` invocation.
+- **The command you ran** — the full `ladder ...` or `./ladder ...`
+  invocation.
+- **Your ladder version** — `ladder --version`, and the commit if you run
+  from a clone.
 - **The output** — paste it, don't describe it.
 - **Your Python version** — `python3 --version`.
 - **Your OS**, if relevant (surface probing is platform-sensitive).

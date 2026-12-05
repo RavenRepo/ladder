@@ -34,7 +34,9 @@ python3 -m unittest discover -s tests -t .   # the suite: under a second, free
 ./ladder probe --fast                         # what is reachable; spends one request per surface
 ```
 
-No build step, no dependencies outside the standard library. Python 3.11+.
+No dependencies outside the standard library, and a clone needs no build
+step. Python 3.11+. `pyproject.toml` builds the PyPI package,
+`ravenrepo-ladder`.
 
 ## Conventions
 
@@ -88,4 +90,9 @@ ladder_runner/gate.py      three automated stages plus a human, cheapest first
 ladder_runner/launch.py    launch parsing and validation
 ladder_runner/lint.py      launches checked against the gate that judges them
 ladder_runner/run.py       the loop
+ladder_runner/workspace.py where the workspace is, looked up on every call:
+                           --root or a clone's folder, then LADDER_HOME, then
+                           the current folder; also init and clean
+ladder_runner/starter/     what ladder init copies: copies of the root files,
+                           kept equal by a test
 ```

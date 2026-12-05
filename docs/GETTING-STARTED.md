@@ -7,8 +7,8 @@ understand any of it.
 If a term looks odd (*rung*, *lane*, *capability*, *deferred*), it's in
 [GLOSSARY.md](GLOSSARY.md). Don't guess; the words mean specific things.
 
-**Prerequisites:** Python 3.11+. That's it. No `pip install`, no build step,
-no dependencies outside the standard library.
+**Prerequisites:** Python 3.11+. That's it: no dependencies outside the
+standard library.
 
 ---
 
@@ -26,11 +26,45 @@ Nothing is ever promoted because a model said it was confident.
 
 ---
 
+## Step 0 — Install, and make a workspace
+
+```bash
+pipx install ravenrepo-ladder
+ladder init ~/ladder-work        # or any folder
+cd ~/ladder-work
+```
+
+The package is `ravenrepo-ladder`. `pipx install ladder` installs a different
+project.
+
+`ladder init` makes the folder if it is missing and copies the starter files
+into it: the numbered folders and their READMEs, the `triage-failures` launch,
+`SKILL.md`, `CONSTRAINTS.md` and the meta-review template. It never overwrites
+a file, so running it again only fills in what is missing, and it lists what
+it created and what it skipped.
+
+Every command except `init` and `tiers` works in a workspace, found in this
+order:
+
+1. `--root DIR`, given before the command: `ladder --root ~/ladder-work lint`;
+2. the folder named by the `LADDER_HOME` environment variable;
+3. the current folder.
+
+So after the `cd` above, every command finds the workspace. A folder without
+`00-launches/` is not a workspace: a command run there prints one line and
+exits 2 rather than creating folders in it.
+
+**Working on ladder itself?** Clone it instead:
+`git clone https://github.com/RavenRepo/ladder.git && cd ladder`. A clone is
+its own workspace, so skip `init` and type `./ladder` wherever this guide says
+`ladder`. `./ladder` ignores `LADDER_HOME`; `--root` still points it elsewhere.
+
+---
+
 ## Step 1 — See what's actually reachable
 
 ```bash
-cd ladder
-./ladder probe --fast
+ladder probe --fast
 ```
 
 **This step spends.** It sends one real request to each
@@ -71,7 +105,7 @@ opencode       thick  live       4380ms  answered, and a write attempt was refus
 ## Step 2 — Look at the ladder
 
 ```bash
-./ladder tiers --w-usd 0 --w-seconds 1
+ladder tiers --w-usd 0 --w-seconds 1
 ```
 
 ```
@@ -107,7 +141,7 @@ Four things to notice:
    order — that's the point. Cheapest first is the order you try things.
 3. **The `--w-*` flags matter.** `kirocc` is subscription-backed, so every
    `usd` is `0.0000`. Optimise for dollars there and every rung ties. Try
-   `./ladder tiers` with defaults and watch the thin lane become meaningless.
+   `ladder tiers` with defaults and watch the thin lane become meaningless.
 4. **The last two thick rungs are verifier-only.** `copilot-auto` and
    `agy-gemini-3.1-pro` check other rungs' work and are never routed any. The
    `billing` column says whether a rung's `usd` is money charged (`metered`)
@@ -118,7 +152,7 @@ Four things to notice:
 ## Step 3 — Read a launch
 
 ```bash
-./ladder launches
+ladder launches
 cat 00-launches/triage-failures.md
 ```
 
@@ -154,7 +188,7 @@ none.
 ## Step 4 — Lint it (always do this)
 
 ```bash
-./ladder lint
+ladder lint
 ```
 
 ```
@@ -180,7 +214,7 @@ happened.
 ## Step 5 — See what a run *would* do
 
 ```bash
-./ladder plan triage-failures
+ladder plan triage-failures
 ```
 
 ```
@@ -205,7 +239,7 @@ flipped twice.
 ## Step 6 — Run it with fake agents
 
 ```bash
-./ladder run triage-failures --dispatch mock --seed 7
+ladder run triage-failures --dispatch mock --seed 7
 ```
 
 ```
@@ -245,7 +279,7 @@ a queue containing timeouts is a log, and logs don't get read.
 ## Step 7 — See what it learned
 
 ```bash
-./ladder policy
+ladder policy
 ```
 
 ```
@@ -268,7 +302,7 @@ counts climb.
 ## Step 8 — Undo everything
 
 ```bash
-./ladder clean
+ladder clean
 ```
 
 ```
@@ -287,20 +321,22 @@ Use the command, not `rm -rf 40-runs/*.md 10-returns/*` — that glob also eats
 the README documenting each directory, and `git add -A` then quietly stages the
 deletion. That happened here, twice, before anyone noticed.
 
-All of those are generated and gitignored. A fresh clone starts with an empty
-outcome history on purpose — inheriting someone else's would mean believing
-things about *their* workload.
+All of those are generated, and a clone's git ignores them. A new workspace
+or a fresh clone starts with an empty outcome history on purpose — inheriting
+someone else's would mean believing things about *their* workload.
 
 ---
 
 ## Step 9 — Run the tests
+
+The tests live in the git clone, not in the installed package:
 
 ```bash
 python3 -m unittest discover -s tests -t .
 ```
 
 ```
-Ran 133 tests in 0.294s
+Ran 141 tests in 0.490s
 OK
 ```
 
@@ -329,11 +365,11 @@ Work up in this order. Each step is cheap and catches things the next one
 would charge you for.
 
 ```bash
-./ladder probe --fast                              # is anything alive? (spends)
-./ladder lint <launch>                             # clean?
-./ladder run <launch> --dispatch mock              # pipeline works?
-./ladder plan <launch>                             # right rung?
-./ladder run <launch> --dispatch auto --gate script --cap 8     # small, gate 1 only
+ladder probe --fast                                # is anything alive? (spends)
+ladder lint <launch>                               # clean?
+ladder run <launch> --dispatch mock                # pipeline works?
+ladder plan <launch>                               # right rung?
+ladder run <launch> --dispatch auto --gate script --cap 8       # small, gate 1 only
 # read 40-runs/, then widen --cap, then raise --gate
 ```
 
