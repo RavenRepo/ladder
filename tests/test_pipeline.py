@@ -102,6 +102,18 @@ class TestGate(unittest.TestCase):
         bad = {**self.GOOD, "claims": [{"statement": "s"}]}
         self.assertIn("claims[0] has no evidence line", check_shape(bad))
 
+    def test_a_null_or_non_string_claim_is_not_a_claim(self):
+        """`str(None)` is "None": a null statement passed as text, and a null
+        evidence line passed as a quotation of any source containing "none"."""
+        source = "worse than none at all"
+        for value in (None, 42, ["https://a.example/p"]):
+            for field in ("statement", "evidence"):
+                claim = {"statement": "s", "evidence": "https://a.example/p",
+                         field: value}
+                record = {**self.GOOD, "claims": [claim]}
+                self.assertTrue(check_shape(record, source_text=source),
+                                f"{field}={value!r}")
+
     def test_unlocatable_evidence_is_rejected_at_the_free_gate(self):
         """Stage 2 verifies evidence and cannot verify what was never cited.
         'trust me' must not survive to cost a verifier call."""

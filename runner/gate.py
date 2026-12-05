@@ -161,9 +161,13 @@ def check_shape(record: dict, source_text: str | None = None) -> list[str]:
         if not isinstance(claim, dict):
             errors.append(f"claims[{index}] must be an object")
             continue
-        if not str(claim.get("statement", "")).strip():
+        # Strings only: str(None) is "None", which passed as a statement and
+        # matched "none" in any source text as a quotation.
+        statement = claim.get("statement")
+        if not isinstance(statement, str) or not statement.strip():
             errors.append(f"claims[{index}] has no statement")
-        evidence = str(claim.get("evidence", "")).strip()
+        evidence = claim.get("evidence")
+        evidence = evidence.strip() if isinstance(evidence, str) else ""
         if not evidence:
             # A claim with no source line is not a claim. This is the check
             # that makes every later stage possible: stage 2 verifies evidence,
