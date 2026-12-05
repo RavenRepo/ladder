@@ -550,9 +550,16 @@ def _as_result(value) -> VerifierResult:
     This is where every verifier's answer passes, so the schema is enforced
     here and not only in `ModelVerifier`: a custom verifier's "false" is
     truthy, and was read as a pass. Only `ok is True` passes, and a verdict
-    outside the schema is unverified.
+    outside the schema is unverified. So is a reply of any other shape: built
+    into a tuple unchecked, `None` or a short tuple raised, and the run lost
+    the verifier's spend and never sent the work to a person.
     """
-    result = value if isinstance(value, VerifierResult) else VerifierResult(*value)
+    if isinstance(value, VerifierResult):
+        result = value
+    elif isinstance(value, tuple) and len(value) == 4:
+        result = VerifierResult(*value)
+    else:
+        return _UNREADABLE
     if _is_verdict(result.ok, result.reasons):
         return result
     return _UNREADABLE._replace(tier=result.tier)

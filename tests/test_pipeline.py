@@ -348,6 +348,45 @@ class TestGate(unittest.TestCase):
                 self.assertFalse(verdict.ok, (stage, answer))
                 self.assertEqual(verdict.failure_class, "unverified", (stage, answer))
 
+    def test_a_custom_reply_of_the_wrong_shape_is_unverified(self):
+        """A custom verifier's reply was built into a tuple before anything
+        checked it, so `None` or a short tuple raised inside the gate."""
+        good = Return(Work("c", "i", "p", "haiku-4.5"), self.GOOD, "", True)
+        answers = (None, (True, []), True, "ok", [True, [], False, None],
+                   (True, [], False, None, False, False, "extra"))
+        for answer in answers:
+            for stage in ("checkable", "judgment"):
+                verdict = run_gate(good, **{stage: lambda ret, **_: answer})
+                self.assertFalse(verdict.ok, (stage, answer))
+                self.assertEqual(verdict.failure_class, "unverified", (stage, answer))
+
+    def test_a_custom_reply_of_the_wrong_shape_reaches_a_human_with_its_spend(self):
+        """Raised inside the gate, it crashed the run: the verifier call's
+        spend never reached the run record and the work never reached a
+        person."""
+        class Custom:
+            def __init__(self, answer):
+                self.answer, self.spent = answer, []
+
+            def __call__(self, ret, **_):
+                self.spent.append(Return(ret.work, None, "", True, cost_usd=0.25))
+                return self.answer
+
+            def drain(self):
+                spent, self.spent = self.spent, []
+                return spent
+
+        for answer in (None, (True, [])):
+            with _scratch_workspace(live={"kirocc"}) as root, \
+                 unittest.mock.patch.object(dispatch_mod, "get", _Replies(_passing)), \
+                 unittest.mock.patch.object(run_mod, "ModelVerifier",
+                                            lambda stage, **_: Custom(answer)):
+                result = _execute(gate_level="checkable")
+                queue = (root / "30-queries" / "needs-human.md").read_text()
+            self.assertEqual((result.unverified, result.escalated), (1, 1), answer)
+            self.assertAlmostEqual(result.cost_usd + result.quota_usd, 0.25)
+            self.assertIn("(unverified)", queue)
+
     def test_malformed_reasons_are_unverified_and_keep_their_spend(self):
         """`{"ok": false, "reasons": 7}` raised a TypeError inside the gate,
         so the run crashed instead of sending the work to a person, and the
