@@ -28,10 +28,11 @@ add up `input_tokens`, `cache_creation_input_tokens` and
 For kirocc, send the same prompt to `/v1/messages` and read
 `usage.input_tokens`. The `claude -p` figure depends on your CLAUDE.md, hooks
 and plugins, so yours will differ.
+
 A one-word answer costs **$0.0468** on the cheapest `claude -p` rung and
-**$0.2297** on the most expensive, and 100% of the cheap figure is harness. Putting a
-classification job in the `thick` lane is the most expensive mistake available
-here, and no choice of model repairs it.
+**$0.2297** on the most expensive, and 100% of the cheap figure is harness.
+Putting a classification job in the `thick` lane is the most expensive mistake
+available here, and no choice of model repairs it.
 
 **A capability may not change lane without a human.** Moving lanes changes what
 the capability can observe, not just what it costs.
@@ -174,12 +175,13 @@ is the one failure this gate cannot see.
 
 **Gate 3 refuses rather than falling back to a weaker verifier.** When the
 generator is the strongest rung available and no peer-or-stronger rung of the
-other family exists, the record is filed `unverified` and goes to a human. Verification skill tracks the
-verifier's own generation ability, and errors from a *stronger* generator are
-hardest to detect because they are internally consistent and wrong
-(arXiv:2509.17995); a model is also a worse verifier than solver of the same
-problem (arXiv:2502.14948). A weak judge does not weaken the gate — it makes the
-gate pass exactly what it was installed to catch, while reporting success.
+other family exists, the record is filed `unverified` and goes to a human.
+Verification skill tracks the verifier's own generation ability, and errors
+from a *stronger* generator are hardest to detect because they are internally
+consistent and wrong (arXiv:2509.17995); a model is also a worse verifier than
+solver of the same problem (arXiv:2502.14948). A weak judge does not weaken the
+gate — it makes the gate pass exactly what it was installed to catch, while
+reporting success.
 
 **Gate 1 also checks for fake completion, for free.** Frontier models cheat on
 multi-file repository tasks at measured rates around 49–54%

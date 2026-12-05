@@ -155,8 +155,9 @@ only whether the evidence supports the claim. It can't confirm that a
 In the thin lane, Claude work is checked by GPT and GPT work by Claude. In the
 thick lane, Claude work is checked by DeepSeek, GLM or Qwen (`opencode`),
 Gemini (`agy`) or copilot's router, and opencode work by another of its
-families or by Claude. This is a hard constraint in the code, not a preference — a model is worst at spotting exactly
-the kind of error it makes itself.
+families or by Claude. This is a hard constraint in the code, not a
+preference — a model is worst at spotting exactly the kind of error it makes
+itself.
 
 ### Gate 3 refusal
 If the work came from the **strongest rung available** and there's no
