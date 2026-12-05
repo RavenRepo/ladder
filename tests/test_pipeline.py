@@ -2020,6 +2020,17 @@ class TestRunLoop(unittest.TestCase):
         self.assertIsNone(saved["beta"]["model"])
         self.assertIn(caveat, record)
 
+    def test_a_stop_keeps_what_was_already_unfinished(self):
+        """Hitting the cap replaced the unfinished list with what was still
+        pending, dropping work that had already run out of attempts."""
+        down = _Replies(lambda work: Return(work, None, "", False, "HTTP 502",
+                                            transport_error=True))
+        with _scratch_workspace(live={"kirocc"}), \
+             unittest.mock.patch.object(dispatch_mod, "get", down):
+            result = _execute(instances=["a", "b", "c"],
+                              stop=Stop(max_dispatches=1, max_attempts=1))
+        self.assertEqual(result.unfinished, ["a", "b", "c"])
+
     def test_both_verifiers_see_the_task_the_generator_saw(self):
         """Gate 2 was sent the record alone, and gate 3 the launch's question
         rather than the prompt the generator answered, so neither could tell

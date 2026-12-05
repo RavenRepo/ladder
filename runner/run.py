@@ -128,12 +128,12 @@ def execute(*, name: str, capability: str, lane: str, floor_tier: str,
         while pending:
             if result.dispatched >= stop.max_dispatches:
                 result.stopped_because = f"dispatch cap {stop.max_dispatches} reached"
-                result.unfinished = [i for i, *_ in pending]
+                result.unfinished += [i for i, *_ in pending]
                 break
             elapsed = (dt.datetime.now(dt.timezone.utc) - started).total_seconds()
             if elapsed >= stop.max_seconds:
                 result.stopped_because = f"wall clock cap {stop.max_seconds:.0f}s reached"
-                result.unfinished = [i for i, *_ in pending]
+                result.unfinished += [i for i, *_ in pending]
                 break
 
             # Sized by what the cap has left, not by the cap: a full-size batch
@@ -286,7 +286,7 @@ def execute(*, name: str, capability: str, lane: str, floor_tier: str,
 
             if stop.verified_target and result.passed >= stop.verified_target:
                 result.stopped_because = f"reached {stop.verified_target} verified"
-                result.unfinished = [i for i, *_ in pending]
+                result.unfinished += [i for i, *_ in pending]
                 break
 
         if not result.stopped_because:
