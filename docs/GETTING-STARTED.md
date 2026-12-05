@@ -33,7 +33,7 @@ cd ladder
 ./ladder probe --fast
 ```
 
-**This is the one command that spends.** It sends one real request to each
+**This step spends.** It sends one real request to each
 surface: the kirocc endpoint, `claude -p`, `copilot`, `agy` and `opencode`.
 Without `--fast` it also tries `codex exec`, `pi` and `omp`. Skip this step if
 you don't want to spend anything; every later step works without it.
@@ -210,14 +210,13 @@ flipped twice.
 
 ```
 20260913T141256Z-triage-failures
-  dispatched 11 · passed 6 · quality-failed 5 · …
+  dispatched 11 · passed 6 · quality-failed 5 · malformed 0 · transport 0 · unverified 0
   explored cheaper 2 · escalated to human 2
   charged $0.0000 · subscription quota $0.0000 at API-equivalent price · 1,001 input tokens · 0.0s
   stopped: work list exhausted
+  note: mock dispatch: gates 2 and 3 skipped, so nothing in this run was checked by a verifier
   record: 40-runs/20260913T141256Z-triage-failures.md
 ```
-
-(Shortened: the first line goes on to count the other outcome classes.)
 
 **8 instances produced 11 dispatches.** The extra 3 are retries — failures
 climb a rung and try again, carrying the reason they failed.
@@ -301,7 +300,7 @@ python3 -m unittest discover -s tests -t .
 ```
 
 ```
-Ran 101 tests in 0.155s
+Ran 133 tests in 0.294s
 OK
 ```
 

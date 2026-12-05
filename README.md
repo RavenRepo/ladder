@@ -36,7 +36,7 @@ git clone https://github.com/RavenRepo/ladder.git && cd ladder
 python3 -m unittest discover -s tests -t .        # the test suite: under a second, zero tokens
 ```
 
-`ladder probe` is the one command that spends. It sends one real request to each surface: the kirocc endpoint, `claude -p`, `copilot`, `agy` and `opencode`, and without `--fast` also `codex exec`, `pi` and `omp`. Use `--fast`. Every other command above is free. See [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) for the full guided walkthrough.
+Of the commands above, only `ladder probe` spends; outside this list, so does any `ladder run` without `--dispatch mock`. Probe sends one real request to each surface: the kirocc endpoint, `claude -p`, `copilot`, `agy` and `opencode`, and without `--fast` also `codex exec`, `pi` and `omp`. Use `--fast`. Every other command above is free. See [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) for the full guided walkthrough.
 
 ---
 
