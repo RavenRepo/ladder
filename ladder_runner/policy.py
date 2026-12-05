@@ -230,7 +230,9 @@ def choose(capability: str, *, lane: str, floor_tier: str,
     The policy may never trial a cheaper rung on work that cannot be taken
     back: exploration is a controlled experiment, and an experiment you cannot
     undo is not controlled. Such a capability runs at `floor_tier` or above,
-    always, and gets cheaper only when a human moves its floor.
+    always, and gets cheaper only when a human moves its floor. Rungs below
+    the floor are not candidates at all, so passing history on one, earned
+    before the capability was declared irreversible, cannot promote it there.
     """
     rng = rng or random.Random()
     stats = tally(outcomes if outcomes is not None else load())
@@ -241,6 +243,9 @@ def choose(capability: str, *, lane: str, floor_tier: str,
     if floor_tier not in {t.name for t in rungs}:
         return Decision(None, f"the floor tier {floor_tier!r} is not on a surface "
                               f"this run may dispatch to")
+    if not explore:
+        floor_rank = BY_NAME[floor_tier].rank
+        rungs = [t for t in rungs if t.name == floor_tier or t.rank < floor_rank]
 
     current = _settled_tier(capability, floor_tier, stats, rungs)
 

@@ -1052,7 +1052,7 @@ class TestLaunchValidation(unittest.TestCase):
             with _scratch_workspace():
                 explored[risk] = _execute(
                     name=risk, instances=[f"i{n}" for n in range(40)],
-                    dispatcher_name="mock", risk_class=risk,
+                    dispatcher_name="mock", risk_class=risk, gate_level="full",
                     weights={"w_usd": 0, "w_seconds": 1},
                     dispatcher_kwargs={"defect_rate": 0.0, "stubborn_rate": 0.0},
                     stop=Stop(max_dispatches=200)).explored
@@ -1073,6 +1073,43 @@ class TestLaunchValidation(unittest.TestCase):
             self.assertEqual(len(err.strip().splitlines()), 1, err)
             self.assertIn("irreversible", err)
             self.assertNotIn("dispatched", out)
+
+    def test_execute_itself_refuses_irreversible_work_below_the_full_gate(self):
+        """Only the CLI checked the gate, so a direct `execute()` call ran
+        irreversible work at gate 1 and wrote its run record."""
+        for gate in ("script", "checkable"):
+            builds = unittest.mock.Mock(side_effect=AssertionError("built"))
+            with _scratch_workspace() as root, \
+                 unittest.mock.patch.object(dispatch_mod, "get", builds), \
+                 unittest.mock.patch.object(gate_mod, "for_tier", builds):
+                with self.assertRaisesRegex(ValueError, "irreversible"):
+                    _execute(risk_class="irreversible", gate_level=gate,
+                             dispatcher_name="mock")
+                self.assertEqual(list(root.rglob("*")), [], gate)
+
+    def test_cheaper_passing_history_never_routes_irreversible_work_below_its_floor(self):
+        """Turning exploration off left promotion on: a capability with passing
+        history on a cheaper rung, earned while it was reversible, settled
+        there once declared irreversible."""
+        floor_and_up = {"sonnet-5", "opus-5", "opus-4.5"}
+        rows = [Outcome("c", "haiku-4.5", "pass", "pass")] * 40
+        decision = choose("c", lane="thin", floor_tier="sonnet-5", outcomes=rows,
+                          rng=random.Random(0), explore=False,
+                          weights={"w_usd": 0, "w_seconds": 1})
+        self.assertIn(decision.tier, floor_and_up)
+        with _scratch_workspace():
+            for row in rows:
+                policy_mod.record(dataclasses.replace(row))
+            result = _execute(instances=[f"i{n}" for n in range(10)],
+                              dispatcher_name="mock", gate_level="full",
+                              risk_class="irreversible",
+                              weights={"w_usd": 0, "w_seconds": 1},
+                              dispatcher_kwargs={"defect_rate": 0.0,
+                                                 "stubborn_rate": 0.0})
+            tiers_run = {o.tier for o in policy_mod.load()
+                         if o.run_id == result.run_id}
+        self.assertTrue(tiers_run)
+        self.assertLessEqual(tiers_run, floor_and_up)
 
     def test_irreversible_work_never_explores_a_cheaper_rung(self):
         """Exploration is a controlled experiment, and an experiment you cannot

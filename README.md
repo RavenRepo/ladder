@@ -165,7 +165,7 @@ Classify {instance}. Cite the substring that decides it.
 Three fields decide more than they look like they do:
 
 - **`floor_tier`**: where a new capability starts. Never set it to the cheapest rung -- a new capability failing there teaches you about the rung, not the capability.
-- **`risk_class: irreversible`**: anything that sends, pays, or publishes. Requires `gate: full`. `ladder run` never trials a cheaper rung for it, and refuses a `--gate` override below `full`. An experiment you cannot undo is not controlled.
+- **`risk_class: irreversible`**: anything that sends, pays, or publishes. Requires `gate: full`. `ladder run` never trials or routes it below its floor, even when a cheaper rung has passing history, and refuses a `--gate` override below `full`. An experiment you cannot undo is not controlled.
 - **`optimise`**: names the cost objective. Get it wrong on a subscription-backed surface and every rung scores identically.
 
 Then: `./ladder lint <name>` before you run it.

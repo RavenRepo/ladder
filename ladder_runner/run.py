@@ -89,8 +89,13 @@ def execute(*, name: str, capability: str, lane: str, floor_tier: str,
     launch before paying to verify its output.
 
     An `irreversible` `risk_class` never explores a cheaper rung: an experiment
-    you cannot undo is not controlled.
+    you cannot undo is not controlled. It runs only at gate `full`, and
+    anything less is refused here, before a dispatcher is built or a file is
+    written: the CLI's own check does not cover a caller of this function.
     """
+    if risk_class == "irreversible" and gate_level != "full":
+        raise ValueError(f"{name} is irreversible and runs only at gate full, "
+                         f"not gate {gate_level}")
     stop = stop or Stop()
     weights = weights or {}
     rng = random.Random(seed)
