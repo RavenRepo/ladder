@@ -40,7 +40,7 @@ model, is where most of your money goes.
 - **`thin`** — ~91 tokens of overhead. No tools, no filesystem. Good for
   thinking about text you hand it: classifying, extracting, scoring, checking.
 - **`thick`** — tools and repo access. ~22,800 tokens of overhead through
-  `claude -p`, ~1,300 through read-only `opencode`. Needed
+  `claude -p`, ~1,200–1,900 through read-only `opencode`. Needed
   when the work must actually *read the repo*. Every thick-lane surface is
   read-only: no edits, no shell.
 

@@ -162,7 +162,7 @@ The single most consequential structural fact.
               ─────────────                    ──────────────
  surface      kirocc (HTTP)                    claude -p, opencode (+ agy,
                                                copilot: verify only)
- overhead     ~91 input tokens                 ~22,800 (claude -p) · ~1,300
+ overhead     ~91 input tokens                 ~22,800 (claude -p) · ~1,200–1,900
                                                (read-only opencode)
  tools        none                             Read, Glob, Grep (+ web on
                                                claude -p)
