@@ -116,10 +116,15 @@ The script is free, so it rejects everything it can before a token is spent.
 
 | # | Gate | Catches | Who runs it |
 |---|---|---|---|
-| 1 | **script** | schema breaks, missing fields, dead links, missing evidence lines, non-canonical labels | deterministic code, no model |
-| 2 | **checkable** | claims that can be mechanically confirmed: cited file exists, diff touches the named module, tests pass, evidence line supports the assertion | a **cheap rung of the other family** |
-| 3 | **judgment** | is the reasoning sound, is this the right approach, is the evidence thin | a **peer-or-stronger rung of the other family** |
+| 1 | **script** | shape, evidence present and either a locator or a quotation found in the instance text, no placeholder markers | deterministic code, no model |
+| 2 | **checkable** | does the evidence support the claim? In the thick lane, does a cited locator exist? | a **cheap rung of the other family** |
+| 3 | **judgment** | is this actually *right*? | a **peer-or-stronger rung of the other family** |
 | 4 | **human** | whatever failed twice | `30-queries/needs-human.md`, your five minutes a day |
+
+Gates 2 and 3 get the task as the generator saw it, plus the record. No
+verifier can run tests or a shell. In the thin lane gate 2 runs on `kirocc`,
+with no tools and no repo, so it judges only whether the evidence supports the
+claim; it can't confirm that a `path:line` exists.
 
 ### The two rules the gate exists to enforce
 

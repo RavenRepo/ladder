@@ -114,7 +114,7 @@ A claim without evidence is not a claim. It gets rejected for free.
 
 | Kind | Looks like | How it's checked |
 |---|---|---|
-| **locator** | one token with no spaces: `https://…`, `src/a.py#L42`, `src/a.py:17` | shape now, existence at gate 2 |
+| **locator** | one token with no spaces: `https://…`, `src/a.py#L42`, `src/a.py:17` | shape at gate 1; existence at gate 2, thick lane only |
 | **quotation** | at least 8 characters, copied verbatim from the instance text | matched against the instance text, **free** |
 
 A quotation that isn't in the instance text is a **fabricated citation**, and
@@ -138,9 +138,14 @@ Four stages, cheapest first:
 | # | Stage | What it checks | Cost |
 |---|---|---|---|
 | 1 | `script` | shape, evidence present and either a locator or a quotation found in the instance text, no placeholder markers | **free** |
-| 2 | `checkable` | does the cited evidence exist and support the claim? | one cheap call |
+| 2 | `checkable` | does the evidence support the claim? In the thick lane, does a cited locator exist? | one cheap call |
 | 3 | `judgment` | is this actually *right*? | one strong call |
 | 4 | `human` | whatever failed twice | your five minutes |
+
+Gates 2 and 3 get the task as the generator saw it, plus the record. In the
+thin lane gate 2 runs on `kirocc`, with no tools and no repo, so it judges
+only whether the evidence supports the claim. It can't confirm that a
+`path:line` exists.
 
 ### Cross-family rule
 **A verifier may never be the same model family as the generator.**
