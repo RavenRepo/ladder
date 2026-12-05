@@ -35,6 +35,11 @@ Security concerns most likely to be in scope:
 - **`claude-cli` rungs can reach the web.** They have WebSearch and WebFetch
   allowed, so a prompt injection in the repo could make one send repo contents
   out. This is a known limit, and its fix is being decided.
+- **The workspace is yours alone.** ladder refuses to write through a link,
+  or to a path that resolves outside the workspace, but it checks just before
+  each write rather than in the same step. Someone who can write to your
+  workspace could swap a link in between, and could change its records in
+  any case. Don't share a workspace folder with users you don't trust.
 - **copilot runs with every tool allowed but two.** It needs
   `--allow-all-tools` to run unattended. ladder denies its shell and write
   tools, and the denials take precedence. In ladder's current configuration

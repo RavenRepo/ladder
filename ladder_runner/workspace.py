@@ -96,6 +96,9 @@ def ensure_file_inside(path: pathlib.Path, root: pathlib.Path | None = None) -> 
     linked elsewhere took every outcome after it. A link is refused even when
     it points inside, because the writer would write wherever it points.
     """
+    # shortcut: checked before the writer opens the file, so a link swapped in
+    # between the two still gets through; open with O_NOFOLLOW in each writer
+    # if the workspace is ever shared with someone who should not write there.
     if path.is_symlink():
         raise OutsideWorkspace(f"{path} is a link; ladder writes only to a "
                                f"real file inside the workspace")
