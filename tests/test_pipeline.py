@@ -1053,6 +1053,22 @@ class TestLint(unittest.TestCase):
                         nothing_live)
         self.assertEqual(unknown, [])
 
+    def test_lint_refuses_a_launch_that_plan_would_dispatch_nothing_for(self):
+        """Lint checked only the verifiers against the live set. A gate-script
+        launch with every surface recorded dead linted clean while `plan`
+        refused it."""
+        text = self.HEAD.format(
+            lane="thick", floor="cli-haiku-4.5", gate="script", attempts=1,
+            ret='{"capability":"probe","instance":"x","claims":'
+                '[{"statement":"s","evidence":"src/a.py:1"}]}')
+        with self._health({}):
+            nothing_live = lint(self._launch(text))
+        with self._health(None):
+            unknown = lint(self._launch(text))
+        self.assertTrue([f for f in nothing_live if "nothing would generate" in f],
+                        nothing_live)
+        self.assertEqual(unknown, [])
+
     def test_tiers_marks_every_surface_dead_when_none_was_found_live(self):
         """`ladder tiers` read a probe that found nothing live as no probe at
         all, and marked no rung dead."""

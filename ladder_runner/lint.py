@@ -19,11 +19,12 @@ own example return cannot pass its own gate, nothing it dispatches will.
 from __future__ import annotations
 
 import json
+import random
 import re
 
 from .gate import check_shape
 from .launch import Launch, LaunchError, launch_paths, load_launch
-from . import substrate
+from . import policy, substrate
 from .tiers import BY_NAME, counter_family, escalation_path
 
 _JSONISH = re.compile(r"\{.*\}", re.DOTALL)
@@ -74,6 +75,16 @@ def lint(launch: Launch) -> list[str]:
         live = substrate.available()
         if substrate.read_health().get("corrupt"):
             findings.append(substrate.UNREADABLE)
+        # The generating rung too: `plan` and `run` ask `choose()`, which finds
+        # nothing to dispatch when no rung in reach is live. History only picks
+        # among live rungs, so an empty one answers whether any rung is live.
+        if live is not None:
+            decision = policy.choose(
+                launch.capability, lane=launch.lane, floor_tier=launch.floor_tier,
+                outcomes=[], weights=launch.weights, rng=random.Random(0),
+                available=set(live), explore=False)
+            if decision.tier is None:
+                findings.append(f"nothing would generate this launch: {decision.why}")
         for here in generators:
             others = [t for t in counter_family(here.name)
                       if live is None or t.surface in live]
