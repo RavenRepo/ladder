@@ -2836,6 +2836,24 @@ class TestWorkspaceContainment(unittest.TestCase):
                 self.assertEqual((root / "20-graph" / "substrate.json" / "keep").read_text(),
                                  "mine\n", command)
 
+    def test_probe_refuses_a_file_where_its_folder_should_be_before_any_spend(self):
+        """A regular file at 20-graph passed the check on substrate.json, and
+        the writer failed to make the folder only after every probe ran."""
+        probe = unittest.mock.Mock()
+        probes = ("probe_kirocc", "probe_claude_cli", "probe_copilot",
+                  "probe_agy", "probe_opencode", "probe_cli")
+        with tempfile.TemporaryDirectory() as tmp, \
+             unittest.mock.patch.multiple(substrate_mod, **dict.fromkeys(probes, probe)):
+            root = pathlib.Path(tmp)
+            (root / "00-launches").mkdir()
+            (root / "20-graph").write_text("mine\n")
+            code, _, err = _cli("probe", root=root)
+            self.assertEqual(code, 2)
+            self.assertEqual(len(err.strip().splitlines()), 1, err)
+            self.assertIn("not a folder", err)
+            probe.assert_not_called()
+            self.assertEqual((root / "20-graph").read_text(), "mine\n")
+
     def test_clean_removes_nothing_through_a_linked_folder(self):
         for folder, name in (("40-runs", "20261205T000000Z-x.md"),
                              ("20-graph", "outcomes.jsonl")):
