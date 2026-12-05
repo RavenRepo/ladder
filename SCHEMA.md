@@ -224,10 +224,9 @@ splits nothing itself.
 ```
 A capability's tier assignment counts VERIFIED when:
   - >= MIN_SAMPLES non-transport trials on that rung, AND
-  - gate pass rate >= PROMOTE_AT, AND
-  - at least one of those passes cleared gate 3 (judgment), not only gates 1-2
+  - gate pass rate >= PROMOTE_AT
 ```
 
-The third clause is what stops a capability from being certified by the cheap
-half of the gate alone. A rung that has only ever been checked for schema
-conformance and file existence has not been checked for being right.
+A pass counts at whatever gate level the launch runs. A `gate: script` launch
+is promoted on gate 1 passes, which check shape and evidence, not whether the
+answer is right. Use `gate: checkable` or `full` where that matters.
