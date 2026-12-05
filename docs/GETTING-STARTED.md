@@ -334,7 +334,7 @@ would charge you for.
 ./ladder lint <launch>                             # clean?
 ./ladder run <launch> --dispatch mock              # pipeline works?
 ./ladder plan <launch>                             # right rung?
-./ladder run <launch> --dispatch kirocc --gate script --cap 8   # small, gate 1 only
+./ladder run <launch> --dispatch auto --gate script --cap 8     # small, gate 1 only
 # read 40-runs/, then widen --cap, then raise --gate
 ```
 
