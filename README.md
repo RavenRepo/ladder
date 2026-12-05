@@ -170,7 +170,7 @@ One author per directory. Numeric prefixes fix the write order.
 | `10-returns/<run-id>/` | Raw returns, one file per dispatch |
 | `20-graph/outcomes.jsonl` | **Append-only.** One row per dispatch. The entire learning substrate. |
 | `20-graph/substrate.json` | Last probe result |
-| `40-runs/<run-id>.md` | The audit trail, and the meta-review's only input |
+| `40-runs/<run-id>.md` | The audit trail; with the policy state, what the meta-review reads |
 
 ### The one shared file
 
