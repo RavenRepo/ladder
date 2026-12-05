@@ -46,6 +46,51 @@ mitigation within 14 days of confirmation.
 Only the latest release on the default branch receives security fixes. There
 are no long-term support branches at this time.
 
+## Verifying what you install
+
+ladder starts coding-agent CLIs inside the repos you point it at, so check
+what you install:
+
+- **Install `ravenrepo-ladder` from PyPI, or install from this repository by
+  tag:** the `ladder` package on PyPI is a different project.
+- **Install a release, not `main`:** `pipx install ravenrepo-ladder==0.2.0`,
+  `pipx install git+https://github.com/RavenRepo/ladder.git@v0.2.0`, or
+  `git clone --branch v0.2.0`. PyPI never lets a published file be replaced.
+  Release tags can't be moved or deleted, and no branch can be created with a
+  `v` name that would shadow one. Installing from git builds the package on
+  your machine, which fetches the current `setuptools` from PyPI.
+- **Better: install a verified wheel.** v0.1.0 has no signed files: it was
+  released as source only. From 0.2.0 on, the release workflow builds the
+  wheel, the sdist and a `SHA256SUMS` file from the tag (only for a commit
+  already on `main`) and signs their build provenance, and the same run
+  uploads the same wheel and sdist to PyPI, so a file from PyPI passes the
+  same check. The commands below don't take that workflow's word for it. They
+  check three things themselves and install only if all three hold:
+  - the tagged commit is on `main`, so it went through review;
+  - the file was built from exactly that commit;
+  - `release.yml` signed it, for that tag, on a GitHub-hosted runner.
+
+  ```sh
+  v=<version>; f="ravenrepo_ladder-$v-py3-none-any.whl"
+  sha=$(gh api "repos/RavenRepo/ladder/commits/v$v" --jq .sha) &&
+    case "$(gh api "repos/RavenRepo/ladder/compare/$sha...main" --jq .status)" in
+      ahead|identical) ;; *) echo "v$v is not on main" >&2; false ;; esac &&
+    gh release download "v$v" --repo RavenRepo/ladder --pattern "$f" &&
+    gh attestation verify "$f" --repo RavenRepo/ladder \
+      --signer-workflow RavenRepo/ladder/.github/workflows/release.yml \
+      --source-ref "refs/tags/v$v" --source-digest "$sha" --deny-self-hosted-runners &&
+    pipx install "./$f"
+  ```
+
+  To check the wheel from PyPI instead, replace the `gh release download` line
+  with `pip download --no-deps --only-binary=:all: "ravenrepo-ladder==$v" &&`.
+
+  `SHA256SUMS` is attested the same way. Run the same commands with
+  `f=SHA256SUMS`, replacing the `pipx install` line with
+  `sha256sum -c --ignore-missing SHA256SUMS`, so the checksums of whichever
+  files you downloaded are checked only once their own attestation has
+  passed.
+
 ## Disclosure
 
 We follow coordinated disclosure. Once a fix is available, we will publish a
