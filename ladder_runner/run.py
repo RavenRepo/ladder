@@ -103,10 +103,10 @@ def execute(*, name: str, capability: str, lane: str, floor_tier: str,
             risk_class: str = "reversible") -> RunResult:
     """Run one capability across a set of instances.
 
-    `gate_level` is `script` (free, gate 1 only), `checkable` (gates 1-2), or
-    `full` (gates 1-3). Default is `script` so that a first run of anything
-    costs one dispatch per instance and no verifier calls — find the broken
-    launch before paying to verify its output.
+    `gate_level` is `script` (gate 1 only, no verifier calls), `checkable`
+    (gates 1-2), or `full` (gates 1-3). Default is `script` so that a first
+    run of anything costs one dispatch per instance and no verifier calls —
+    find the broken launch before paying to verify its output.
 
     An `irreversible` `risk_class` never explores a cheaper rung: an experiment
     you cannot undo is not controlled. It runs only at gate `full`, and
