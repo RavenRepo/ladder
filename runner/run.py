@@ -35,7 +35,7 @@ RETURNS = ROOT / "10-returns"
 class Stop:
     """The ending, written first."""
 
-    max_dispatches: int = 60
+    max_dispatches: int = 60      # generation only; verifier calls are not counted
     max_seconds: float = 1800.0
     max_attempts: int = 2          # per instance, per the article's retry cap
     verified_target: int | None = None
@@ -128,7 +128,10 @@ def execute(*, name: str, capability: str, lane: str, floor_tier: str,
                 result.unfinished = [i for i, *_ in pending]
                 break
 
-            batch, pending = pending[:stop.max_dispatches], pending[stop.max_dispatches:]
+            # Sized by what the cap has left, not by the cap: a full-size batch
+            # of retries after a first batch ran straight past it.
+            room = stop.max_dispatches - result.dispatched
+            batch, pending = pending[:room], pending[room:]
             works = []
             for instance, attempt, forced_tier, reason in batch:
                 refusal = None

@@ -1741,6 +1741,18 @@ class TestSubscriptionSurfaces(unittest.TestCase):
 class TestRunLoop(unittest.TestCase):
     """`execute()` end to end, in a scratch workspace, with nothing real behind it."""
 
+    def test_the_dispatch_cap_is_never_exceeded(self):
+        """Each batch was sized by the cap, not by what was left of it: five
+        instances failing every attempt under a cap of 8 made 10 dispatches."""
+        from runner.run import Stop
+        with _scratch_workspace():
+            result = _execute(instances=[f"i{n}" for n in range(5)],
+                              dispatcher_name="mock",
+                              dispatcher_kwargs={"defect_rate": 1.0},
+                              stop=Stop(max_dispatches=8, max_attempts=2))
+        self.assertEqual(result.dispatched, 8)
+        self.assertIn("dispatch cap 8", result.stopped_because)
+
     def test_both_verifiers_see_the_task_the_generator_saw(self):
         """Gate 2 was sent the record alone, and gate 3 the launch's question
         rather than the prompt the generator answered, so neither could tell

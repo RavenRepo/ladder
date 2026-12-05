@@ -328,7 +328,9 @@ def main() -> int:
                    help="mock (default, free) | auto (by tier) | a specific surface")
     p.add_argument("--gate", choices=["script", "checkable", "full"],
                    help="override the launch's gate level")
-    p.add_argument("--cap", type=int, help="hard cap on dispatches")
+    p.add_argument("--cap", type=int,
+                   help="hard cap on generation dispatches (verifier calls "
+                        "are not counted)")
     p.add_argument("--seed", type=int)
     p.set_defaults(fn=cmd_run)
 
