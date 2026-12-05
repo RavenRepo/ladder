@@ -69,6 +69,25 @@ def root() -> pathlib.Path:
 _workspace_root = root
 
 
+class OutsideWorkspace(ValueError):
+    """A write or a removal whose folder resolves outside the workspace."""
+
+
+def ensure_inside(folder: pathlib.Path, root: pathlib.Path | None = None) -> None:
+    """Refuse `folder` unless it resolves inside the workspace `root`.
+
+    Exclusive creation stops a write through a linked file, not through a
+    linked folder: a `10-returns` linked elsewhere took a run's returns, and
+    `init` its starter files, out of the workspace. So every writer, and
+    `clean` before it removes anything, checks where its folder resolves.
+    """
+    base = pathlib.Path(root or _workspace_root()).resolve()
+    where = folder.resolve()
+    if not where.is_relative_to(base):
+        raise OutsideWorkspace(f"{folder} resolves to {where}, outside the "
+                               f"workspace {base}")
+
+
 def init(directory: str | os.PathLike) -> tuple[list[str], list[str]]:
     """Copy the starter files into `directory`, creating it if it is missing.
 
@@ -84,6 +103,7 @@ def init(directory: str | os.PathLike) -> tuple[list[str], list[str]]:
             continue
         relative = str(source.relative_to(STARTER))
         destination = target / relative
+        ensure_inside(destination.parent, target)
         destination.parent.mkdir(parents=True, exist_ok=True)
         try:
             # "x" refuses any existing path, a dangling symlink included.
@@ -115,10 +135,11 @@ def clean(root: pathlib.Path | None = None) -> list[str]:
         target = root / directory
         if not target.exists():
             continue
+        ensure_inside(target, root)
         for child in sorted(target.iterdir()):
             if child.name in KEEP:
                 continue
-            if child.is_dir():
+            if child.is_dir() and not child.is_symlink():
                 shutil.rmtree(child)
             else:
                 child.unlink()
@@ -127,6 +148,7 @@ def clean(root: pathlib.Path | None = None) -> list[str]:
     for relative in GENERATED_FILES:
         target = root / relative
         if target.exists():
+            ensure_inside(target.parent, root)
             target.unlink()
             removed.append(relative)
 

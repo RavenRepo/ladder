@@ -2347,6 +2347,71 @@ class TestInit(unittest.TestCase):
         self.assertEqual(out.count("skipped "), len(self.STARTER))
 
 
+class TestWorkspaceContainment(unittest.TestCase):
+    """Exclusive creation refused a linked file but followed a linked folder,
+    so init, a run and clean wrote or removed files outside the workspace."""
+
+    @contextlib.contextmanager
+    def _linked(self, folder):
+        """A workspace whose `folder` is a link to a sibling outside it."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root, outside = pathlib.Path(tmp) / "ws", pathlib.Path(tmp) / "outside"
+            (root / "00-launches").mkdir(parents=True)
+            outside.mkdir()
+            (root / folder).symlink_to(outside, target_is_directory=True)
+            with unittest.mock.patch.object(workspace_mod, "_pinned", root):
+                yield root, outside
+
+    def test_init_refuses_a_starter_file_in_a_linked_folder(self):
+        with self._linked("10-returns") as (root, outside):
+            code, _, err = _cli("init", str(root))
+            self.assertEqual(code, 2)
+            self.assertEqual(len(err.strip().splitlines()), 1, err)
+            self.assertIn("outside the workspace", err)
+            self.assertEqual(list(outside.iterdir()), [])
+
+    def test_a_run_refuses_a_linked_folder_before_it_dispatches(self):
+        dispatched = unittest.mock.Mock(side_effect=AssertionError("dispatched"))
+        for folder in ("10-returns", "20-graph", "30-queries", "40-runs"):
+            with self._linked(folder) as (root, outside), \
+                 unittest.mock.patch.object(dispatch_mod, "get", dispatched):
+                with self.assertRaises(workspace_mod.OutsideWorkspace):
+                    _execute(dispatcher_name="mock")
+                self.assertEqual(list(outside.iterdir()), [], folder)
+
+    def test_every_writer_refuses_a_linked_folder(self):
+        work = Work("c", "i", "p", "haiku-4.5")
+        verdict = run_gate(Return(work, {"capability": "c", "instance": "i",
+                                         "claims": []}, "", True))
+        writers = [
+            ("10-returns", lambda root: run_mod._save_return(
+                root / "10-returns" / "run", Return(work, None, "", False),
+                1, "generator")),
+            ("20-graph", lambda root: policy_mod.record(
+                Outcome("c", "haiku-4.5", "pass", "pass"))),
+            ("20-graph", lambda root: substrate_mod.write_health([])),
+            ("30-queries", lambda root: gate_mod.escalate([verdict], "run")),
+            ("40-runs", lambda root: run_mod.write_record(
+                run_mod.RunResult("run"), capability="c", lane="thin",
+                floor_tier="sonnet-5", gate_level="script")),
+        ]
+        for folder, write in writers:
+            with self._linked(folder) as (root, outside):
+                with self.assertRaises(workspace_mod.OutsideWorkspace):
+                    write(root)
+                self.assertEqual(list(outside.iterdir()), [], folder)
+
+    def test_clean_removes_nothing_through_a_linked_folder(self):
+        for folder, name in (("40-runs", "20261205T000000Z-x.md"),
+                             ("20-graph", "outcomes.jsonl")):
+            with self._linked(folder) as (root, outside):
+                (outside / name).write_text("not this workspace's")
+                code, _, err = _cli("clean", root=root)
+                self.assertEqual(code, 2, folder)
+                self.assertEqual(len(err.strip().splitlines()), 1, err)
+                self.assertTrue((outside / name).exists(), folder)
+
+
 class TestPackaging(unittest.TestCase):
     """What CI and the release workflow check, checked here."""
 

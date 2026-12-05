@@ -620,6 +620,7 @@ def escalate(verdicts: list[Verdict], run_id: str,
     if not actionable:
         return 0
 
+    workspace.ensure_inside(path.parent)
     path.parent.mkdir(parents=True, exist_ok=True)
     existing = path.read_text(encoding="utf-8") if path.exists() else ""
     lines = []

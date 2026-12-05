@@ -96,6 +96,10 @@ def execute(*, name: str, capability: str, lane: str, floor_tier: str,
     if risk_class == "irreversible" and gate_level != "full":
         raise ValueError(f"{name} is irreversible and runs only at gate full, "
                          f"not gate {gate_level}")
+    # Checked before anything is dispatched, so a linked folder cannot cost a
+    # run's spend before its first write is refused.
+    for folder in ("10-returns", "20-graph", "30-queries", "40-runs"):
+        workspace.ensure_inside(workspace.root() / folder)
     stop = stop or Stop()
     weights = weights or {}
     rng = random.Random(seed)
@@ -367,6 +371,7 @@ def _save_return(directory: pathlib.Path, ret, number: int, role: str) -> None:
     and attempt alone, a deferred re-dispatch (which keeps its attempt number)
     and two instances alike in their first 60 characters overwrote each other.
     """
+    workspace.ensure_inside(directory)
     directory.mkdir(parents=True, exist_ok=True)
     slug = "".join(c if c.isalnum() or c in "-_" else "-"
                    for c in ret.work.instance)[:60]
@@ -394,6 +399,7 @@ def write_record(result: RunResult, *, capability: str, lane: str,
     """`40-runs/<run-id>.md` — the audit trail, and with the policy state what
     the meta-review reads."""
     runs = workspace.root() / "40-runs"
+    workspace.ensure_inside(runs)
     runs.mkdir(parents=True, exist_ok=True)
     path = runs / f"{result.run_id}.md"
     lines = [

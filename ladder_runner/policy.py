@@ -113,6 +113,7 @@ def record(outcome: Outcome, path: pathlib.Path | None = None) -> None:
     path = path or workspace.root() / "20-graph" / "outcomes.jsonl"
     if not outcome.stamp:
         outcome.stamp = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+    workspace.ensure_inside(path.parent)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(dataclasses.asdict(outcome), sort_keys=True) + "\n")
