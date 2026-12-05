@@ -16,16 +16,16 @@ The default configuration ships with five surfaces:
 
 | Surface | What it is | Has tools? |
 |---|---|---|
-| `kirocc` | a local OpenAI-compatible HTTP proxy at `127.0.0.1:3456` | no |
+| `kirocc` | a local HTTP proxy at `127.0.0.1:3456` that speaks the Anthropic Messages API | no |
 | `claude-cli` | running `claude -p` as a subprocess | yes |
 | `opencode` | `opencode run` (OpenCode Go), forced read-only | read only |
 | `agy` | Antigravity CLI (Gemini), verifier only, no repo | sandboxed |
 | `copilot` | GitHub Copilot CLI, verifier only | yes, writes denied |
 
-`kirocc` is the name used in this project for the thin-lane HTTP endpoint. You
-can substitute any OpenAI-compatible endpoint (Ollama, vLLM, LiteLLM, or any
-proxy that serves `/v1/models` and `/v1/messages`) by changing `KIROCC_BASE` in
-`runner/substrate.py`.
+`kirocc` is the name used in this project for the thin-lane HTTP endpoint. Any
+server that speaks the Anthropic Messages API (`/v1/messages`, and `/v1/models`
+for the probe) without an API key can stand in for it: change `KIROCC_BASE` in
+`runner/substrate.py` and the thin-lane rungs' model ids in `runner/tiers.py`.
 
 Why it matters: reaching `haiku-4.5` through `kirocc` costs **91 input tokens**.
 Reaching *the same model* through `claude-cli` costs **22,810**, because the

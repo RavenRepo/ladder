@@ -145,10 +145,12 @@ The `Return` contract is the only thing that matters: set
 `record=None` when it answered with something unparseable. Getting that
 distinction wrong is the one way to corrupt the learning substrate.
 
-**Note on `kirocc`:** the existing thin-lane surface talks to a local
-OpenAI-compatible HTTP proxy at `127.0.0.1:3456`. If you use a different
-OpenAI-compatible endpoint, point it there or add your own surface — the
-dispatch interface is the same either way.
+**Note on `kirocc`:** the existing thin-lane surface talks to a local HTTP
+proxy at `127.0.0.1:3456` that speaks the Anthropic Messages API
+(`/v1/messages`). To use another server that speaks that API, change
+`KIROCC_BASE` in `runner/substrate.py` and the thin-lane model ids in
+`runner/tiers.py`. A server with a different API needs its own surface, added
+with the steps above.
 
 ### Add a gate stage
 

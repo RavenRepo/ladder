@@ -188,9 +188,9 @@ Checklist before a first real run:
 
 ### Surfaces and `kirocc`
 
-`ladder` talks to models through **surfaces** -- transport mechanisms that expose an OpenAI-compatible HTTP API or a CLI harness.
+`ladder` talks to models through **surfaces** -- an HTTP endpoint or a CLI harness.
 
-The default thin-lane surface is `kirocc`, a local OpenAI-compatible HTTP proxy. You can substitute any OpenAI-compatible endpoint: [Ollama](https://ollama.com/), [vLLM](https://github.com/vllm-project/vllm), [LiteLLM](https://github.com/BerriAI/litellm), or a direct provider API. To add or change surfaces, edit the `probe_*()` functions in `runner/substrate.py` and register corresponding dispatchers in `runner/dispatch.py`.
+The default thin-lane surface is `kirocc`, the name this project gives a local HTTP proxy at `127.0.0.1:3456` that speaks the Anthropic Messages API (`POST /v1/messages`, plus `GET /v1/models` for the probe) and serves Claude and GPT models. `ladder` sends it no API key. To point the thin lane at another server that speaks the same API without a key, change `KIROCC_BASE` in `runner/substrate.py` and the model ids of the thin-lane rungs in `runner/tiers.py`. [Ollama](https://ollama.com/), [vLLM](https://github.com/vllm-project/vllm) and [LiteLLM](https://github.com/BerriAI/litellm) can serve it if the version you run has an Anthropic-compatible `/v1/messages` endpoint. A server with a different API, such as OpenAI's `/v1/chat/completions`, needs its own surface: see [CONTRIBUTING.md](CONTRIBUTING.md#add-a-surface).
 
 The thick lane has four surfaces, all subscription CLIs:
 
