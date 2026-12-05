@@ -448,14 +448,16 @@ class ModelVerifier:
                                   True, tier, transport=True)
 
         verdict = reply.record or extract_json(reply.raw)
-        if not isinstance(verdict, dict) or "ok" not in verdict:
+        # `ok` must be a real boolean. "false", "no" and [false] are all truthy,
+        # and reading them as a pass marks verified what the verifier rejected.
+        if not isinstance(verdict, dict) or not isinstance(verdict.get("ok"), bool):
             # NOT marked transport: it answered, just not in the schema. That
             # still says nothing about the record, so filing it against the
             # generator is arguably wrong too — but it is a different argument
             # from an outage and is left for a human to settle.
             return VerifierResult(False, ["verifier did not return the verdict schema"],
                                   True, tier)
-        if verdict.get("ok"):
+        if verdict["ok"]:
             return VerifierResult(True, [], False, tier)
         reasons = verdict.get("reasons") or ["verifier rejected without a reason"]
         return VerifierResult(False, [str(r) for r in reasons][:6], True, tier)

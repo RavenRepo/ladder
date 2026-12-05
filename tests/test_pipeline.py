@@ -27,6 +27,26 @@ from runner.dispatch import Return, Work              # noqa: E402
 from runner.policy import Outcome, choose, tally      # noqa: E402
 
 
+class _Replies:
+    """Stands in for every real dispatcher, so nothing here spends anything.
+
+    Patched over `dispatch.get` and `gate.for_tier`: called as either factory
+    it returns itself, answers each item with `reply(work)`, and records what it
+    was asked to run.
+    """
+
+    def __init__(self, reply):
+        self.reply = reply
+        self.calls: list[tuple[Work, str]] = []
+
+    def __call__(self, *_, **__):
+        return self
+
+    def run(self, items):
+        self.calls.extend(items)
+        return [self.reply(work) for work, _ in items]
+
+
 class TestLadderInvariants(unittest.TestCase):
 
     def test_escalation_is_monotone_in_capability(self):
@@ -158,6 +178,16 @@ class TestGate(unittest.TestCase):
         generator = Return(Work("c", "i", "p", "cli-opus-4.5"), self.GOOD, "", True)
         self.assertEqual(run_gate(generator, checkable=Rejects()).failure_class,
                          "quality")
+
+    def test_a_verdict_whose_ok_is_not_a_boolean_is_not_a_pass(self):
+        """`if verdict.get("ok")` passed `{"ok": "false"}`: the string is
+        truthy, so a record the verifier rejected was marked verified."""
+        from runner import gate as gate_mod
+        generator = Return(Work("c", "i", "p", "haiku-4.5"), self.GOOD, "", True)
+        for value in ("false", "no", [False], 1, None):
+            replies = _Replies(lambda work: Return(work, {"ok": value}, "", True))
+            with unittest.mock.patch.object(gate_mod, "for_tier", replies):
+                self.assertFalse(ModelVerifier(CHECKABLE)(generator).ok, value)
 
     def test_no_verifier_available_fails_closed(self):
         """Passing a record because no verifier was reachable would mark it
