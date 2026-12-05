@@ -688,7 +688,9 @@ def read_health(path: pathlib.Path | None = None) -> dict:
             isinstance(s, dict) and isinstance(s.get("name"), str)
             and isinstance(s.get("available"), bool) for s in surfaces)):
         return {"checked": None, "surfaces": [], "corrupt": True}
-    return health
+    # Only the writer's keys: `missing` and `corrupt` are this reader's verdict
+    # on the file, and a file that carried them made an all-dead record unknown.
+    return {"checked": health.get("checked"), "surfaces": surfaces}
 
 
 def available(path: pathlib.Path | None = None,

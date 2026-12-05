@@ -2236,6 +2236,20 @@ class TestSubscriptionSurfaces(unittest.TestCase):
                 self.assertIn("is unreadable", out, command)
                 self.assertEqual(reads.call_count, 1, command)
 
+    def test_a_health_file_cannot_set_the_readers_own_status_flags(self):
+        """The reader kept every key of the file next to its own `missing` and
+        `corrupt` flags, so a record with no live surface and a `missing` key
+        read as "no probe yet", and every rung counted as live again."""
+        with tempfile.TemporaryDirectory() as tmp:
+            health = pathlib.Path(tmp) / "substrate.json"
+            health.write_text(json.dumps({"surfaces": [], "missing": True}))
+            self.assertEqual(substrate_mod.available(health), [])
+            health.write_text(json.dumps({
+                "surfaces": [{"name": "claude-cli", "available": True}],
+                "corrupt": True}))
+            self.assertNotIn("corrupt", substrate_mod.read_health(health))
+            self.assertEqual(substrate_mod.available(health), ["claude-cli"])
+
     def test_copilot_refuses_the_family_it_is_checking(self):
         """"Not Claude" was the whole guard while every thick generator was
         Claude. Copilot's router answers from GPT, so checking a GPT rung's
