@@ -47,10 +47,17 @@ HEALTH = ROOT / "20-graph" / "substrate.json"
 
 KIROCC_BASE = "http://127.0.0.1:3456"
 
-# Measured, not guessed. See the module docstring for the experiment.
-# Update with `ladder probe --measure-weight`, which re-runs it.
+# Measured, not guessed. See the module docstring for the experiment. No
+# command re-runs it; each figure is re-measured by hand, the way its comment
+# says.
 MEASURED_CONTEXT_WEIGHT = {
     "kirocc": 91,
+    # The two one-word measurements in the module docstring, 22,810 on haiku-4.5
+    # and 22,804 on opus-4.5, rounded. Each is the input tokens of a one-word
+    # prompt sent through `claude -p --output-format json`, counted as the
+    # claude-cli dispatcher counts them: `usage.input_tokens` plus
+    # `cache_creation_input_tokens` and `cache_read_input_tokens`. To
+    # re-measure, send the same prompt and add the same three fields.
     "claude-cli": 22_800,
     # Measured 2026-09-13 the same way as the other two: one-word prompt,
     # `--usage-output-file`. The figure is `cache_write`; the accompanying
