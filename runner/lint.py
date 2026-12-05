@@ -164,9 +164,9 @@ def _check_example_return(launch: Launch) -> list[str]:
                 "returns will not either."]
 
     findings = []
-    # The launch's own prompt is the source text an agent would be quoting
-    # from, with one instance interpolated. That is what the gate will use.
-    source = launch.prompt_for(launch.instances[0]) if launch.instances else ""
+    # An instance is the source text an agent quotes from. That is what the
+    # gate will use.
+    source = launch.instances[0] if launch.instances else ""
     errors = check_shape(example, source_text=source)
     for error in errors:
         if "does not appear in the source text" in error:

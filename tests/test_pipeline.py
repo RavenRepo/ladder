@@ -752,6 +752,29 @@ class TestEvidenceKinds(unittest.TestCase):
             check_shape(self._record("HTTP 429:\n   Too Many    Requests"),
                         source_text=self.SOURCE), [])
 
+    def test_evidence_that_passes_only_by_luck_is_rejected(self):
+        """The locator pattern was anchored only at its start, and a quotation
+        had no minimum length, so "e" passed as a quotation of almost any text
+        and "x:1 <anything>" passed as a locator."""
+        for evidence in ("e", "Too", "x:1 this sentence is nowhere in the source",
+                         "src/a.py:17 and then some", "https://a.example/x y"):
+            self.assertTrue(check_shape(self._record(evidence),
+                                        source_text=self.SOURCE), evidence)
+
+    def test_a_quotation_must_come_from_the_instance_not_the_prompt(self):
+        """Quotations were matched against the whole prompt, so quoting the
+        launch's own instructions back passed as evidence about the instance."""
+        quoting_the_prompt = _Replies(lambda work: Return(work, {
+            "capability": "c", "instance": work.instance,
+            "claims": [{"statement": "s", "evidence": "Classify the failure"}]},
+            "", True))
+        with _scratch_workspace(live={"kirocc"}), \
+             unittest.mock.patch.object(dispatch_mod, "get", quoting_the_prompt):
+            result = _execute(prompt_for=lambda i: f"Classify the failure: {i}",
+                              instances=["HTTP 429: Too Many Requests"])
+        self.assertEqual(result.passed, 0)
+        self.assertGreater(result.quality_failed, 0)
+
     def test_a_quotation_with_no_source_cannot_be_verified_so_is_refused(self):
         """Unverifiable evidence is how a citation becomes a decoration."""
         self.assertTrue(check_shape(self._record("HTTP 429: Too Many Requests")))

@@ -191,7 +191,7 @@ def execute(*, name: str, capability: str, lane: str, floor_tier: str,
 
                 verdict = run_gate(ret, checkable=checkable, judgment=judgment,
                                    constraints=constraints, task=task_description,
-                                   source_text=prompt_for(ret.work.instance))
+                                   source_text=ret.work.instance)
                 # Verifier calls spend too (invariant 6), and with gate 3 now
                 # reachable in the thick lane they can be most of a run's bill.
                 for verifier in (checkable, judgment):

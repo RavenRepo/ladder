@@ -38,6 +38,7 @@ import subprocess
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from .substrate import (KIROCC_BASE, OPENCODE_AGENT, OPENCODE_READONLY_CONFIG,
@@ -442,7 +443,9 @@ class MockDispatcher:
                 "instance": work.instance,
                 "claims": [
                     {"statement": f"mock claim for {work.instance}",
-                     "evidence": f"mock://{work.capability}/{work.instance}#L1"}
+                     # Quoted: an instance with a space in it is not a url.
+                     "evidence": f"mock://{work.capability}/"
+                                 f"{urllib.parse.quote(work.instance, safe='')}"}
                 ],
                 "confidence": round(self.random.uniform(0.5, 0.95), 2),
             }

@@ -117,16 +117,21 @@ class Verdict:
 # --- gate 1 · deterministic script ----------------------------------------
 # Never makes a truth claim. Only checks shape, and checks it for free.
 
-_LOCATOR = re.compile(r"^\S+://\S+|^[\w./-]+#L\d+|^[\w./-]+:\d+")
+# Matched against the WHOLE evidence string. Anchored only at the start, it let
+# "x:1 this sentence is nowhere in the source" pass as a locator.
+_LOCATOR = re.compile(r"\S+://\S+|[\w./-]+#L\d+|[\w./-]+:\d+")
+
+# Shorter than this, a quotation proves nothing: "e" occurs in almost any text.
+MIN_QUOTATION = 8
 
 # Evidence comes in exactly two legitimate kinds and the gate accepts both.
 #
-#   LOCATOR    a url, `path#Lnn`, or `path:nn` — something a third party can go
-#              and open. Checked by shape here; checked for existence at gate 2.
-#   QUOTATION  a verbatim substring of the material the task supplied. Checked
-#              here, for free, against the source text: a quotation that does
-#              not occur in the source is a fabricated citation and is caught
-#              without spending a single verifier token.
+#   LOCATOR    a url, `path#Lnn`, or `path:nn`, and nothing else — something a
+#              third party can go and open. Checked by shape here.
+#   QUOTATION  anything else: a verbatim substring of the instance text, at
+#              least MIN_QUOTATION characters long. Checked here, for free: a
+#              quotation that does not occur in the instance is a fabricated
+#              citation and is caught without spending a verifier token.
 #
 # The first live run is what forced this. The launch asked agents to cite "the
 # exact substring that decides it" while the gate accepted only locators, so
@@ -149,8 +154,9 @@ def _normalise(text: str) -> str:
 def check_shape(record: dict, source_text: str | None = None) -> list[str]:
     """Gate 1. Free, deterministic, and never a truth claim.
 
-    `source_text` is the material the task supplied — the instance text, and
-    anything quoted into the prompt. When it is given, quotations are checked
+    `source_text` is the instance text: the material the task is about. Not
+    the whole prompt — a quotation of the prompt's own instructions supports
+    nothing about the instance. When it is given, quotations are checked
     against it. When it is not, quotations cannot be verified and only locators
     are accepted, because unverifiable evidence is how a citation becomes a
     decoration.
@@ -182,8 +188,14 @@ def check_shape(record: dict, source_text: str | None = None) -> list[str]:
             # that makes every later stage possible: stage 2 verifies evidence,
             # and it cannot verify what was never cited.
             errors.append(f"claims[{index}] has no evidence line")
-        elif not _LOCATOR.match(evidence):
-            if source_text is None:
+        elif not _LOCATOR.fullmatch(evidence):
+            if len(_normalise(evidence)) < MIN_QUOTATION:
+                errors.append(
+                    f"claims[{index}] evidence is not a locator (url, path#Lnn "
+                    f"or path:nn) and is too short to be a quotation (under "
+                    f"{MIN_QUOTATION} characters): {evidence[:60]!r}"
+                )
+            elif source_text is None:
                 errors.append(
                     f"claims[{index}] evidence is not a locatable reference "
                     f"(want url, path#Lnn or path:nn), and no source text was "
