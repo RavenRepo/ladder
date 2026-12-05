@@ -478,9 +478,10 @@ def probe_opencode(timeout: int = 180) -> Surface:
     docs/principles.md §4 before any of this existed.
 
     The probe also asks for a write, and the surface is dead if the file
-    appears. Read-only is a property of opencode's config merging, which this
-    workspace does not control, so it is re-measured on every probe rather
-    than trusted from the day it was first measured.
+    appears. It runs in an empty folder, so it checks only that the injected
+    deny config holds there. It cannot see a target repo's own opencode
+    config, which is what undid a top-level deny when this was measured; the
+    agent-level deny in OPENCODE_READONLY_CONFIG is the defence against that.
     """
     surface = Surface(
         name="opencode",

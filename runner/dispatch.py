@@ -805,7 +805,10 @@ class OpencodeDispatcher:
     servers. On `--standalone` the injected config is read, but a top-level
     deny alone was undone by the target repo's own `opencode.json`; the
     dedicated agent in OPENCODE_READONLY_CONFIG was not. Only read, glob, grep
-    and list remain. `ladder probe` re-checks that by asking for a write.
+    and list remain. `ladder probe` asks for a write under the same config,
+    but in an empty folder: it checks that the injected deny holds, and it
+    cannot see a target repo's own opencode config. Against that, the
+    agent-level deny is the defence.
 
     **stdin is closed.** With stdin inherited from a non-terminal parent,
     `opencode run` waits on it and never answers. That is a timeout, filed as
