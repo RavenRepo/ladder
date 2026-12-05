@@ -2372,6 +2372,7 @@ class TestRunLoop(unittest.TestCase):
         self.assertEqual(result.passed, policy_mod.MIN_SAMPLES)
         self.assertEqual({json.loads(row)["simulated"] for row in rows}, {True})
         self.assertEqual(decision.tier, "sonnet-5")
+        self.assertIn("no live history", decision.why)
 
     def test_policy_lists_simulated_trials_apart(self):
         """A mock run still shows in `ladder policy`, under a heading of its

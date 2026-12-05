@@ -221,12 +221,13 @@ ladder plan triage-failures
 triage-failures: triage-failures · 8 instances
 lane=thin floor=sonnet-5 risk=reversible gate=script
 
-would dispatch at: sonnet-5 — no history; running at the declared floor tier
+would dispatch at: sonnet-5 — no live history; running at the declared floor tier
 escalation path:   opus-5 -> opus-4.5
 ```
 
-`plan` spends nothing. `"no history"` means this capability has never run, so
-it starts at the **floor tier** — deliberately pessimistic. A brand-new
+`plan` spends nothing. `"no live history"` means this capability has never
+run for real (mock runs don't count, so it still says so after step 6), so it
+starts at the **floor tier** — deliberately pessimistic. A brand-new
 capability failing on the cheapest model would teach you about *the model*, not
 about the capability.
 
@@ -384,6 +385,13 @@ ladder run <launch> --dispatch auto --gate script --cap 8       # small, gate 1 
 
 `--gate script` is free (no verifier calls). Use it for a first real run: find
 out whether the launch works before paying to verify its output.
+
+**A workspace used before 0.2.0?** Its `20-graph/outcomes.jsonl` can hold mock
+rows that can't be told apart from real ones. Before 0.2.0 a mock run didn't
+mark its rows, so they count as real history, and free mock passes can promote
+a cheap rung for live work. Before the first live run, start a fresh workspace
+with `ladder init`, or keep any records you need and move
+`20-graph/outcomes.jsonl` aside.
 
 ---
 

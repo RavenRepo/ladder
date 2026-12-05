@@ -322,10 +322,12 @@ def _explore_target(capability: str, current: str,
 def _why_current(capability: str, tier: str, floor_tier: str,
                  stats: dict[tuple[str, str], Stats]) -> str:
     cell = stats.get((capability, tier))
+    # "live": mock rows are not in `stats`, so a capability that has only run
+    # under mock still has no history the policy routes on.
     if tier == floor_tier and not cell:
-        return "no history; running at the declared floor tier"
+        return "no live history; running at the declared floor tier"
     if not cell:
-        return "no history at this rung"
+        return "no live history at this rung"
     if cell.decided:
         return f"{cell.rate:.0%} gate pass over {cell.trials} trials"
     return f"only {cell.trials}/{MIN_SAMPLES} trials; holding"
