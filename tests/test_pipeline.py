@@ -1462,6 +1462,27 @@ class TestSubscriptionSurfaces(unittest.TestCase):
         self.assertTrue(ret.transport_error)
         self.assertIn("json object", ret.error)
 
+    def test_a_null_token_count_is_zero_not_a_crash(self):
+        """kirocc and claude -p can report a token count as null. It reached
+        the loop's `tokens_in +=` as None and the run died with a TypeError."""
+        import io
+        import json
+        from unittest import mock
+        body = {"content": [{"type": "text", "text": '{"a": 1}'}],
+                "usage": {"input_tokens": None}}
+        response = mock.MagicMock()
+        response.__enter__.return_value = io.BytesIO(json.dumps(body).encode())
+        with mock.patch.object(dispatch_mod.urllib.request, "urlopen",
+                               return_value=response):
+            thin = dispatch_mod.KiroccDispatcher()._one(
+                Work("c", "i", "p", "haiku-4.5"), "p")
+        thick = self._claude(json.dumps({
+            "result": '{"a": 1}', "total_cost_usd": 0.05,
+            "usage": {"input_tokens": 3, "cache_read_input_tokens": None,
+                      "cache_creation_input_tokens": 22_000}}))
+        self.assertEqual((thin.ok, thin.tokens_in), (True, 0))
+        self.assertEqual((thick.ok, thick.tokens_in), (True, 22_003))
+
     # --- opencode -----------------------------------------------------------
 
     def _opencode(self, stdout, export, tier="oc-deepseek-v4-flash"):

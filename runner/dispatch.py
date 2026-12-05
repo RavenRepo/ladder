@@ -310,7 +310,8 @@ class KiroccDispatcher:
 
         seconds = time.monotonic() - started
         usage = body.get("usage", {}) or {}
-        tokens_in = usage.get("input_tokens", 0)
+        # A null count crashed the run at the loop's `tokens_in +=`.
+        tokens_in = _as_int(usage.get("input_tokens"))
         text = "".join(block.get("text", "") for block in body.get("content", []))
         record = extract_json(text)
         if record is None:
@@ -386,9 +387,9 @@ class ClaudeCliDispatcher:
         cost = float(cost) if isinstance(cost, (int, float)) else 0.0
         usage = reply.get("usage")
         usage = usage if isinstance(usage, dict) else {}
-        tokens_in = (usage.get("input_tokens", 0)
-                     + usage.get("cache_creation_input_tokens", 0)
-                     + usage.get("cache_read_input_tokens", 0))
+        tokens_in = (_as_int(usage.get("input_tokens"))
+                     + _as_int(usage.get("cache_creation_input_tokens"))
+                     + _as_int(usage.get("cache_read_input_tokens")))
         if proc.returncode != 0:
             return Return(work, None, proc.stdout, False,
                           f"claude exited {proc.returncode}: {proc.stderr.strip()[:300]}",
