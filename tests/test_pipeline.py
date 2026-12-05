@@ -1798,10 +1798,31 @@ class TestSubscriptionSurfaces(unittest.TestCase):
 
     def test_an_unreadable_opencode_spend_is_said_not_zeroed(self):
         """The model was reached; a failed export would otherwise record the
-        dispatch as free."""
+        dispatch as free, and skip the family check without a word."""
         ret, _ = self._opencode(self._stream(['{"a": 1}']), "not json at all")
         self.assertTrue(ret.ok)
         self.assertIn("spend unknown", ret.error or "")
+        self.assertIn("model unknown", ret.error or "")
+        self.assertIsNone(ret.model)
+
+    def test_the_answering_model_is_recorded_when_the_surface_reports_it(self):
+        """dispatch.py told readers to check the run record for which model
+        answered, but `Return` had nowhere to put it."""
+        ret, _ = self._opencode(self._stream(['{"a": 1}']), self._export())
+        self.assertEqual(ret.model, "deepseek-v4-flash")
+        copilot = TestCopilotSurface()._run(TestCopilotSurface()._events())
+        self.assertEqual(copilot.model, "gpt-5.6-luna")
+        import io
+        import json
+        response = unittest.mock.MagicMock()
+        response.__enter__.return_value = io.BytesIO(json.dumps({
+            "model": "claude-haiku-4.5",
+            "content": [{"type": "text", "text": '{"a": 1}'}]}).encode())
+        with unittest.mock.patch.object(dispatch_mod.urllib.request, "urlopen",
+                                        return_value=response):
+            thin = dispatch_mod.KiroccDispatcher()._one(
+                Work("c", "i", "p", "haiku-4.5"), "p")
+        self.assertEqual(thin.model, "claude-haiku-4.5")
 
     def test_verifier_spend_reaches_the_run_record(self):
         """Gate calls spend — gate 3 on claude-cli work is a 14.5k-token agy
@@ -1940,6 +1961,33 @@ class TestRunLoop(unittest.TestCase):
                          ["generator", "generator", "verifier", "verifier"])
         self.assertEqual({r["instance"] for r in saved}, set(twins))
         self.assertTrue(all("sonnet-5" in n or "gpt" in n for n in names), names)
+
+    def test_the_model_and_any_caveat_reach_the_record(self):
+        """The answering model was never saved, and a return accepted with a
+        caveat (spend unknown, model unknown so the family check was skipped)
+        said so only inside 10-returns/, where the run record never looked."""
+        import json
+        caveat = "(spend unknown, model unknown: session export failed)"
+
+        def reply(work):
+            ret = _passing(work)
+            if work.instance == "alpha":
+                ret.model = "deepseek-v4-flash"
+            else:
+                ret.error = caveat
+            return ret
+
+        with _scratch_workspace(live={"opencode"}) as root, \
+             unittest.mock.patch.object(dispatch_mod, "get", _Replies(reply)):
+            result = _execute(lane="thick", floor_tier="oc-deepseek-v4-flash",
+                              instances=["alpha", "beta"])
+            record = (root / "runs" / f"{result.run_id}.md").read_text()
+            saved = {r["instance"]: r for r in (
+                json.loads(path.read_text())
+                for path in (root / "returns" / result.run_id).iterdir())}
+        self.assertEqual(saved["alpha"]["model"], "deepseek-v4-flash")
+        self.assertIsNone(saved["beta"]["model"])
+        self.assertIn(caveat, record)
 
     def test_both_verifiers_see_the_task_the_generator_saw(self):
         """Gate 2 was sent the record alone, and gate 3 the launch's question

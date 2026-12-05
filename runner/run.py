@@ -186,6 +186,7 @@ def execute(*, name: str, capability: str, lane: str, floor_tier: str,
 
             for ret in returns:
                 _save_return(RETURNS / run_id, ret, next(numbers), "generator")
+                _note_caveat(result, ret)
 
             for ret in returns:
                 result.dispatched += 1
@@ -207,6 +208,7 @@ def execute(*, name: str, capability: str, lane: str, floor_tier: str,
                         result.tokens_in += spent.tokens_in
                         _save_return(RETURNS / run_id, spent, next(numbers),
                                      "verifier")
+                        _note_caveat(result, spent)
                 outcome = Outcome(
                     capability=capability, tier=ret.work.tier,
                     verdict=("pass" if verdict.ok else verdict.failure_class),
@@ -321,6 +323,14 @@ def _note(result: RunResult, text: str) -> None:
         result.notes.append(text)
 
 
+def _note_caveat(result: RunResult, ret) -> None:
+    """A return that succeeded but could not report everything says so in its
+    error field: spend unknown, or the answering model unknown and its family
+    unchecked. That belongs in the run record, not only in 10-returns/."""
+    if ret.ok and ret.error:
+        _note(result, f"{ret.work.tier}: {ret.error}")
+
+
 def _charge(result: RunResult, ret) -> None:
     """File a return's spend under the currency its rung is actually billed in.
 
@@ -351,6 +361,7 @@ def _save_return(directory: pathlib.Path, ret, number: int, role: str) -> None:
         "capability": ret.work.capability,
         "instance": ret.work.instance,
         "tier": ret.work.tier,
+        "model": ret.model,
         "attempt": ret.work.attempt,
         "ok": ret.ok,
         "error": ret.error,

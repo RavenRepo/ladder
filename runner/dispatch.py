@@ -104,6 +104,9 @@ class Return:
     # quota again and answers nothing. It must reach a person, the way gate 3's
     # refusal does, rather than being retried clean and filed as noise.
     inadmissible: bool = False
+    # The model that answered, as the surface reported it. None when it did
+    # not say: agy never does, and opencode cannot when its export fails.
+    model: str | None = None
 
 
 def _final_message(events: list[dict]) -> dict:
@@ -312,14 +315,17 @@ class KiroccDispatcher:
         usage = body.get("usage", {}) or {}
         # A null count crashed the run at the loop's `tokens_in +=`.
         tokens_in = _as_int(usage.get("input_tokens"))
+        model = body.get("model")
+        model = model if isinstance(model, str) else None
         text = "".join(block.get("text", "") for block in body.get("content", []))
         record = extract_json(text)
         if record is None:
             # It answered, just not in the schema. That is a malformed return,
             # not a transport failure, and it counts against the rung.
             return Return(work, None, text, False, "no json object in the reply",
-                          seconds, 0.0, tokens_in)
-        return Return(work, record, text, True, None, seconds, 0.0, tokens_in)
+                          seconds, 0.0, tokens_in, model=model)
+        return Return(work, record, text, True, None, seconds, 0.0, tokens_in,
+                      model=model)
 
     def run(self, works: list[tuple[Work, str]]) -> list[Return]:
         return _pool(self._one, works, self.concurrency)
@@ -646,14 +652,16 @@ class CopilotDispatcher:
                           f"{why}. This rung is admissible as a cross-family "
                           f"verifier only while neither is true, so the return "
                           f"is refused rather than counted as a check.",
-                          seconds, cost, tokens_in, inadmissible=True)
+                          seconds, cost, tokens_in, inadmissible=True,
+                          model=answered)
 
         text = _answer_text(events)
         record = extract_json(text)
         if record is None:
             return Return(work, None, text, False, "no json object in the reply",
-                          seconds, cost, tokens_in)
-        return Return(work, record, text, True, None, seconds, cost, tokens_in)
+                          seconds, cost, tokens_in, model=answered)
+        return Return(work, record, text, True, None, seconds, cost, tokens_in,
+                      model=answered)
 
     def run(self, works: list[tuple[Work, str]]) -> list[Return]:
         if not works:
@@ -885,9 +893,12 @@ class OpencodeDispatcher:
                      + _as_int(cache.get("write")))
         cost = info.get("cost")
         cost = float(cost) if isinstance(cost, (int, float)) else 0.0
-        # The model was reached but the spend could not be read. Say so in the
-        # record rather than let a zero pass for "free".
-        unknown = (" (spend unknown: session export failed)"
+        # The model was reached but the spend could not be read, and neither
+        # could the model, so the family check below cannot run. Say both in
+        # the record rather than let a zero pass for "free" and a skipped
+        # check pass for a clean one.
+        unknown = (" (spend unknown, model unknown: session export failed, so "
+                   "the answering model's family was not checked)"
                    if session and not info else "")
 
         text = _opencode_answer(events)
@@ -916,15 +927,16 @@ class OpencodeDispatcher:
                           f"{family_of(answered)!r} family, on a rung declared "
                           f"{tier.family!r}. Recording it would file one family's "
                           f"work under another's name.",
-                          seconds, cost, tokens_in, inadmissible=True)
+                          seconds, cost, tokens_in, inadmissible=True,
+                          model=answered)
 
         record = extract_json(text)
         if record is None:
             return Return(work, None, text, False,
                           f"no json object in the reply{unknown}",
-                          seconds, cost, tokens_in)
+                          seconds, cost, tokens_in, model=answered)
         return Return(work, record, text, True, unknown.strip() or None,
-                      seconds, cost, tokens_in)
+                      seconds, cost, tokens_in, model=answered)
 
     def run(self, works: list[tuple[Work, str]]) -> list[Return]:
         return _pool(self._one, works, self.concurrency)
