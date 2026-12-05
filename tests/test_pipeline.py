@@ -2201,6 +2201,30 @@ class TestSubscriptionSurfaces(unittest.TestCase):
                     self.assertIn("is unreadable", out, (command, text))
                     self.assertIn("Re-run `ladder probe`", out, (command, text))
 
+    def test_a_health_path_that_cannot_be_read_is_unreadable_not_a_crash(self):
+        """A folder at the health path raised out of plan and lint, where bad
+        bytes already read as unreadable. And each read the file twice, once
+        for the live set and once for the diagnostic, so the two could
+        describe different files."""
+        launch = TestLint.HEAD.format(
+            lane="thin", floor="sonnet-5", gate="script", attempts=1,
+            ret='{"capability":"probe","instance":"x","claims":'
+                '[{"statement":"s","evidence":"src/a.py:1"}]}')
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "00-launches").mkdir()
+            (root / "00-launches" / "probe.md").write_text(launch)
+            health = root / "20-graph" / "substrate.json"
+            health.mkdir(parents=True)
+            self.assertEqual(substrate_mod.available(health), [])
+            for command in ("plan", "lint"):
+                with mock.patch.object(substrate_mod, "read_health",
+                                       wraps=substrate_mod.read_health) as reads:
+                    code, out, _ = _cli(command, "probe", root=root)
+                self.assertEqual(code, 1, command)
+                self.assertIn("is unreadable", out, command)
+                self.assertEqual(reads.call_count, 1, command)
+
     def test_copilot_refuses_the_family_it_is_checking(self):
         """"Not Claude" was the whole guard while every thick generator was
         Claude. Copilot's router answers from GPT, so checking a GPT rung's

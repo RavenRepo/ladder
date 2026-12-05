@@ -672,11 +672,13 @@ UNREADABLE = ("the health record 20-graph/substrate.json is unreadable, so no "
 
 def read_health(path: pathlib.Path | None = None) -> dict:
     path = path or workspace.root() / "20-graph" / "substrate.json"
-    if not path.exists():
-        return {"checked": None, "surfaces": []}
     try:
         health = json.loads(path.read_text())
-    except ValueError:                  # not JSON, or not text
+    except FileNotFoundError:           # no probe yet: unknown, not dead
+        return {"checked": None, "surfaces": [], "missing": True}
+    # A folder at the path, or no permission to read it, raised out of plan
+    # and lint; it is as unreadable as bad bytes.
+    except (OSError, ValueError):       # not readable, not JSON, or not text
         health = None
     # Valid JSON of the wrong shape crashed every reader. Like a corrupt file,
     # it must not read as "everything is fine": an empty surface list makes
@@ -689,10 +691,14 @@ def read_health(path: pathlib.Path | None = None) -> dict:
     return health
 
 
-def available(path: pathlib.Path | None = None) -> list[str] | None:
+def available(path: pathlib.Path | None = None,
+              health: dict | None = None) -> list[str] | None:
     """The surfaces the last probe found live, or None when no probe has
-    written a health record. None is unknown; an empty list is nothing live."""
-    path = path or workspace.root() / "20-graph" / "substrate.json"
-    if not path.exists():
+    written a health record. None is unknown; an empty list is nothing live.
+
+    Given `health` from `read_health`, it answers from that read, so the live
+    set and the `corrupt` diagnostic describe the same file."""
+    health = read_health(path) if health is None else health
+    if health.get("missing"):
         return None
-    return [s["name"] for s in read_health(path)["surfaces"] if s["available"]]
+    return [s["name"] for s in health["surfaces"] if s["available"]]

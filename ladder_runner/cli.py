@@ -192,7 +192,8 @@ def cmd_lint(args) -> int:
 def cmd_plan(args) -> int:
     """What a run would dispatch, without dispatching it. Spends nothing."""
     launch = load_launch(args.launch)
-    live = substrate_mod.available()
+    health = substrate_mod.read_health()
+    live = substrate_mod.available(health=health)
     live = None if live is None else set(live)
     outcomes = policy_mod.load()
     rng = random.Random(0)
@@ -202,7 +203,7 @@ def cmd_plan(args) -> int:
     if launch.risk_class == "irreversible":
         print(_c("exploration disabled: irreversible work never trials a cheaper rung.",
                  DIM if sys.stdout.isatty() else ""))
-    if substrate_mod.read_health().get("corrupt"):
+    if health.get("corrupt"):
         print(substrate_mod.UNREADABLE)
     decision = policy_mod.choose(
         launch.capability, lane=launch.lane, floor_tier=launch.floor_tier,

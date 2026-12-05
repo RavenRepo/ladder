@@ -70,9 +70,10 @@ def lint(launch: Launch) -> list[str]:
         # third-party binary and the cheapest check in the workspace is silent
         # about it. No health record is unknown and leaves every rung in; a
         # recorded empty set is nothing live, as `choose()` reads it.
-        live = substrate.available()
+        health = substrate.read_health()
+        live = substrate.available(health=health)
         live = None if live is None else set(live)
-        if substrate.read_health().get("corrupt"):
+        if health.get("corrupt"):
             findings.append(substrate.UNREADABLE)
         # The generating rung too: `plan` and `run` ask `choose()`, which finds
         # nothing to dispatch when no rung in reach is live. History only picks
