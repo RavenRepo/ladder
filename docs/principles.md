@@ -1,7 +1,7 @@
 # Principles
 
-Why this workspace is shaped the way it is. Read this before the README; the
-README tells you which commands to type, this tells you why the commands exist.
+Why this workspace is shaped the way it is. The README tells you which
+commands to type; this tells you why the commands exist.
 
 Nothing here is asserted on vibes. Every number is either measured on the
 machine this was built on (`SCHEMA.md` says how to reproduce the context
@@ -124,7 +124,7 @@ classification is one bad classification.
 So down-routing is not equally safe in the two lanes even at equal measured pass
 rates, and the thick lane deserves a higher promotion bar and a shorter leash.
 This is currently a documented rule rather than a separate threshold — see
-§11.
+the note under *Node types* in [SCHEMA.md](../SCHEMA.md#node-types).
 
 ---
 
