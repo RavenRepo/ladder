@@ -122,13 +122,20 @@ anyone editing it.
 The front block:
 
 ```yaml
-capability: triage-failures     # the recurring class of work
-lane: thin                      # thin | thick — pick this FIRST
-floor_tier: sonnet-5            # where it starts when nothing is known
-risk_class: reversible          # reversible | costly | irreversible
-gate: script                    # script | checkable | full
-optimise: seconds               # what "cheapest" means for this launch
+capability: triage-failures
+lane: thin
+floor_tier: sonnet-5
+risk_class: reversible
+gate: script
+optimise: seconds
 ```
+
+`capability` is the recurring class of work. Pick `lane` (thin or thick)
+first. `floor_tier` is where the work starts when nothing is known,
+`risk_class` is reversible, costly or irreversible, `gate` is script, checkable
+or full, and `optimise` says what "cheapest" means for this launch. A `#`
+comment after a value would be read as part of the value, so the file has
+none.
 
 ---
 

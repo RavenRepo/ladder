@@ -117,13 +117,13 @@ A launch names a **capability** and supplies instances. Which model runs them is
 
 ```yaml
 ---
-capability: triage-failures        # recurring class of work
+capability: triage-failures
 question: Which failures are procedure defects?
-lane: thin                         # thin | thick
-floor_tier: sonnet-5               # pessimistic start; never the cheapest rung
-risk_class: reversible             # reversible | costly | irreversible
-gate: script                       # script | checkable | full
-optimise: seconds                  # usd | seconds | tokens | balanced
+lane: thin
+floor_tier: sonnet-5
+risk_class: reversible
+gate: script
+optimise: seconds
 max_dispatches: 40
 max_attempts: 2
 ---
@@ -137,6 +137,8 @@ Classify {instance}. Cite the substring that decides it.
 ## instances
 - one per line
 ```
+
+`capability` names the recurring class of work. The allowed values are: `lane` thin or thick; `risk_class` reversible, costly or irreversible; `gate` script, checkable or full; `optimise` usd, seconds, tokens or balanced. Don't put a `#` comment after a value: the parser reads it as part of the value.
 
 Three fields decide more than they look like they do:
 
