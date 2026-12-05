@@ -56,7 +56,8 @@ downward exploration entirely**. The policy may never trial a cheaper rung on
 work that cannot be taken back: exploration is a controlled experiment, and an
 experiment you cannot undo is not controlled. Such a capability runs at
 `floor_tier` or above, always, and gets cheaper only when a human moves its
-floor.
+floor. It must also declare `gate: full`, and `ladder run` refuses a `--gate`
+override below `full` for it.
 
 Related, and currently a rule rather than a threshold: **thick-lane capabilities
 deserve a higher promotion bar than thin-lane ones at equal measured pass
