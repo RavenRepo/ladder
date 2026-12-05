@@ -19,7 +19,7 @@ The default configuration ships with five surfaces:
 | `kirocc` | a local HTTP proxy at `127.0.0.1:3456` that speaks the Anthropic Messages API | no |
 | `claude-cli` | running `claude -p` as a subprocess | yes |
 | `opencode` | `opencode run` (OpenCode Go), forced read-only | read only |
-| `agy` | Antigravity CLI (Gemini), verifier only, no repo | sandboxed |
+| `agy` | Antigravity CLI (Gemini), verifier only, no repo. It doesn't report which model answered, so the cross-family rule can't be checked on its verdicts | sandboxed |
 | `copilot` | GitHub Copilot CLI, verifier only | yes, writes denied |
 
 `kirocc` is the name used in this project for the thin-lane HTTP endpoint. Any
