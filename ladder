@@ -21,7 +21,7 @@ from runner import policy as policy_mod           # noqa: E402
 from runner import substrate as substrate_mod     # noqa: E402
 from runner import tiers as tiers_mod             # noqa: E402
 from runner import workspace as workspace_mod     # noqa: E402
-from runner.launch import Launch, load_launch, list_launches  # noqa: E402
+from runner.launch import Launch, LaunchError, load_launch, list_launches  # noqa: E402
 from runner.lint import lint, lint_all                        # noqa: E402
 from runner.run import Stop, execute              # noqa: E402
 
@@ -137,7 +137,9 @@ def cmd_lint(args) -> int:
     The cheapest check here. Run it after editing any launch: a launch that
     asks for evidence its own gate rejects costs a whole run to discover.
     """
-    results = {args.launch: lint(load_launch(args.launch))} if args.launch else lint_all()
+    # Unvalidated: a launch that parses but would not run is what lint reports.
+    results = ({args.launch: lint(load_launch(args.launch, validate=False))}
+               if args.launch else lint_all())
     if not results:
         print("no launches to lint.")
         return 0
@@ -345,7 +347,11 @@ def main() -> int:
     p.set_defaults(fn=cmd_review)
 
     args = parser.parse_args()
-    return args.fn(args)
+    try:
+        return args.fn(args)
+    except LaunchError as exc:
+        print(f"ladder {args.command}: {exc}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

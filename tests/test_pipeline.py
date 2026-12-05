@@ -968,6 +968,45 @@ class TestLint(unittest.TestCase):
             self.assertTrue([f for f in flagged if "gate 3 refuses" in f],
                             f"{floor}: {flagged}")
 
+    def test_a_launch_that_cannot_be_parsed_is_a_finding(self):
+        """`lint_all` skipped a launch it could not parse, so `ladder lint`
+        reported the workspace clean while that launch could never run."""
+        from runner import launch as launch_mod
+        from runner.lint import lint_all
+        good = self.HEAD.format(
+            lane="thin", floor="haiku-4.5", gate="script", attempts=1,
+            ret='{"capability":"probe","instance":"x","claims":'
+                '[{"statement":"s","evidence":"src/a.py:1"}]}')
+        with tempfile.TemporaryDirectory() as tmp:
+            (pathlib.Path(tmp) / "good.md").write_text(good)
+            (pathlib.Path(tmp) / "bad.md").write_text(
+                good.replace("max_dispatches: 20", "max_dispatches: lots"))
+            with unittest.mock.patch.object(launch_mod, "LAUNCHES", pathlib.Path(tmp)):
+                results = lint_all()
+        self.assertEqual(sorted(results), ["bad", "good"])
+        self.assertTrue(any("cannot be parsed" in f for f in results["bad"]),
+                        results["bad"])
+
+    def test_a_bad_launch_on_the_command_line_is_one_line_not_a_traceback(self):
+        """`ladder lint bad` and `ladder run bad` ended in a traceback. A
+        launch that parses but would not run is a lint finding, not an error."""
+        good = self.HEAD.format(
+            lane="thin", floor="haiku-4.5", gate="script", attempts=1,
+            ret='{"capability":"probe","instance":"x","claims":'
+                '[{"statement":"s","evidence":"src/a.py:1"}]}')
+        launches = {"unparseable": good.replace("max_dispatches: 20",
+                                                "max_dispatches: lots"),
+                    "invalid": good.replace("lane: thin", "lane: sideways")}
+        for argv in (("lint", "missing"), ("lint", "unparseable"),
+                     ("run", "missing"), ("run", "unparseable"),
+                     ("run", "invalid"), ("plan", "invalid")):
+            code, _, err = _cli(*argv, launches=launches)
+            self.assertEqual(code, 2, argv)
+            self.assertEqual(len(err.strip().splitlines()), 1, (argv, err))
+        code, out, err = _cli("lint", "invalid", launches=launches)
+        self.assertEqual((code, err), (1, ""))
+        self.assertIn("lane must be thin or thick", out)
+
     def test_the_shipped_launch_lints_clean(self):
         from runner.launch import load_launch
         from runner.lint import lint

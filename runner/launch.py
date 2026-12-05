@@ -24,6 +24,11 @@ _BLOCK = re.compile(r"^---\s*$\n(.*?)^---\s*$\n", re.MULTILINE | re.DOTALL)
 RISK_CLASSES = ("reversible", "costly", "irreversible")
 
 
+class LaunchError(ValueError):
+    """A launch that cannot be found, parsed or run. The CLI prints it as one
+    line and exits 2, rather than a traceback."""
+
+
 @dataclasses.dataclass
 class Launch:
     name: str
@@ -145,24 +150,33 @@ def _section(text: str, heading: str) -> str:
     return match.group(1) if match else ""
 
 
-def load_launch(name: str, directory: pathlib.Path | None = None) -> Launch:
+def load_launch(name: str, directory: pathlib.Path | None = None, *,
+                validate: bool = True) -> Launch:
+    """The launch called `name`. `validate=False` is for the linter, which
+    reports validation errors as findings rather than refusing the launch."""
     directory = directory or LAUNCHES
     path = directory / (name if name.endswith(".md") else f"{name}.md")
     if not path.exists():
-        raise FileNotFoundError(f"no launch at {path}")
-    launch = parse(path.read_text(encoding="utf-8"), path.stem)
-    errors = launch.validate()
+        raise LaunchError(f"no launch at {path}")
+    try:
+        launch = parse(path.read_text(encoding="utf-8"), path.stem)
+    except (OSError, ValueError) as exc:
+        raise LaunchError(f"{path.name} cannot be parsed: {exc}") from exc
+    errors = launch.validate() if validate else []
     if errors:
-        raise ValueError(f"{path.name} is not runnable:\n  - " + "\n  - ".join(errors))
+        raise LaunchError(f"{path.name} is not runnable: " + "; ".join(errors))
     return launch
 
 
-def list_launches(directory: pathlib.Path | None = None) -> list[Launch]:
+def launch_paths(directory: pathlib.Path | None = None) -> list[pathlib.Path]:
     directory = directory or LAUNCHES
+    return [path for path in sorted(directory.glob("*.md"))
+            if path.stem.upper() != "README"]
+
+
+def list_launches(directory: pathlib.Path | None = None) -> list[Launch]:
     out = []
-    for path in sorted(directory.glob("*.md")):
-        if path.stem.upper() == "README":
-            continue
+    for path in launch_paths(directory):
         try:
             out.append(parse(path.read_text(encoding="utf-8"), path.stem))
         except (OSError, ValueError):

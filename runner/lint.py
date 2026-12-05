@@ -22,7 +22,7 @@ import json
 import re
 
 from .gate import check_shape
-from .launch import Launch, list_launches
+from .launch import Launch, LaunchError, launch_paths, load_launch
 from . import substrate
 from .tiers import BY_NAME, counter_family, escalation_path
 
@@ -189,4 +189,14 @@ def _check_example_return(launch: Launch) -> list[str]:
 
 
 def lint_all() -> dict[str, list[str]]:
-    return {launch.name: lint(launch) for launch in list_launches()}
+    """Every launch, including the ones that cannot be parsed: skipping those
+    reported a broken launch as nothing to lint."""
+    results = {}
+    for path in launch_paths():
+        try:
+            launch = load_launch(path.name, path.parent, validate=False)
+        except LaunchError as exc:
+            results[path.stem] = [str(exc)]
+            continue
+        results[path.stem] = lint(launch)
+    return results
