@@ -25,6 +25,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - **Links work outside the repo.** README links are absolute, so they also work on the PyPI project page. `SKILL.md` and the meta-review template link `SCHEMA.md` and `docs/principles.md` on GitHub, since a workspace made by `ladder init` doesn't have them.
 - **The docs claim no more than the code does.**
   - `ladder probe` is the one command in the quick start that spends: it sends a real request to every surface it knows. The README, GETTING-STARTED and the website had called it free.
+  - `--gate script` skips the verifier calls, not the spend: a live run still pays for generation, in dollars or quota. GETTING-STARTED had called it free.
   - kirocc speaks the Anthropic Messages API and gets no API key; the docs had called it OpenAI-compatible.
   - Every thick-lane surface is denied edits and a shell, and a different family checks the result only under `gate: checkable` or `full`.
   - `SKILL.md` and `CONSTRAINTS.md`, which every dispatch reads, told agents that nothing reads their confidence and that only locators count as evidence. A confidence below 0.5 escalates the work one rung, and a verbatim quotation from the instance counts too.

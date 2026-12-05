@@ -1,8 +1,8 @@
 # Getting started
 
-A guided first hour. Every command here except `ladder probe` in step 1
-**costs nothing** — no tokens, no dollars — so you can run all of it before you
-understand any of it.
+A guided first hour. Every command in steps 0 to 9 except `ladder probe` in
+step 1 **costs nothing** — no tokens, no dollars — so you can run all of it
+before you understand any of it.
 
 If a term looks odd (*rung*, *lane*, *capability*, *deferred*), it's in
 [GLOSSARY.md](GLOSSARY.md). Don't guess; the words mean specific things.
@@ -380,12 +380,15 @@ ladder probe --fast                                # is anything alive? (spends)
 ladder lint <launch>                               # clean?
 ladder run <launch> --dispatch mock                # pipeline works?
 ladder plan <launch>                               # right rung?
-ladder run <launch> --dispatch auto --gate script --cap 8       # small, gate 1 only
+ladder run <launch> --dispatch auto --gate script --cap 8       # small, gate 1 only (spends)
 # read 40-runs/, then widen --cap, then raise --gate
 ```
 
-`--gate script` is free (no verifier calls). Use it for a first real run: find
-out whether the launch works before paying to verify its output.
+`--gate script` runs gate 1 only, so it makes no verifier calls. That doesn't
+make the run free: each generation dispatch still runs on a live surface and
+spends dollars on a metered rung, or quota on a subscription one. Use it for a
+first real run: find out whether the launch works before paying to verify its
+output. To spend nothing at all, use the mock run from step 6.
 
 **A workspace used before 0.2.0?** Its `20-graph/outcomes.jsonl` can hold mock
 rows that can't be told apart from real ones. Before 0.2.0 a mock run didn't

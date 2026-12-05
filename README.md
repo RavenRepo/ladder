@@ -208,7 +208,7 @@ Checklist before a first real run:
 2. `ladder lint <launch>` -- clean?
 3. `ladder run <launch> --dispatch mock` -- does the pipeline work?
 4. `ladder plan <launch>` -- is the rung it picked the one you expected?
-5. `ladder run <launch> --dispatch auto --gate script --cap 8` -- small, gate 1 only
+5. `ladder run <launch> --dispatch auto --gate script --cap 8` -- small, gate 1 only: no verifier calls, but generation still spends
 6. Read `40-runs/`. Then widen the cap, then raise the gate.
 
 ### Surfaces and `kirocc`
@@ -234,7 +234,7 @@ The thick lane has four surfaces, all CLIs billed as subscription quota, with tw
 
 | Document | What it covers |
 |---|---|
-| [docs/GETTING-STARTED.md](https://github.com/RavenRepo/ladder/blob/main/docs/GETTING-STARTED.md) | Guided first hour -- every command but `ladder probe` is free |
+| [docs/GETTING-STARTED.md](https://github.com/RavenRepo/ladder/blob/main/docs/GETTING-STARTED.md) | Guided first hour -- every walkthrough step but `ladder probe` is free |
 | [docs/ARCHITECTURE.md](https://github.com/RavenRepo/ladder/blob/main/docs/ARCHITECTURE.md) | Data flow, module map, mermaid diagram, how to extend |
 | [docs/GLOSSARY.md](https://github.com/RavenRepo/ladder/blob/main/docs/GLOSSARY.md) | Precise definitions: rung, lane, capability, deferred, ... |
 | [docs/principles.md](https://github.com/RavenRepo/ladder/blob/main/docs/principles.md) | Why it's built this way -- measurements and 33 cited papers |
