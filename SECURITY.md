@@ -13,6 +13,16 @@ Security concerns most likely to be in scope:
 - Unexpected subprocess behavior in CLI-harness (thick-lane) surfaces
 - File-system path traversal in log or artifact handling
 
+## Threat model
+
+- **The target repo is trusted.** Thick-lane CLIs run inside the repo under
+  work. Its own Claude Code project hooks and opencode plugins still run,
+  whatever tools ladder denies the model. Point ladder only at repos you
+  trust.
+- **`claude-cli` rungs can reach the web.** They have WebSearch and WebFetch
+  allowed, so a prompt injection in the repo could make one send repo contents
+  out. This is a known limit, and its fix is being decided.
+
 ## Reporting a Vulnerability
 
 If you discover a security issue, please report it responsibly:
