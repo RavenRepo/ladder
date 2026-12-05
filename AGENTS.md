@@ -68,6 +68,10 @@ No build step, no dependencies outside the standard library. Python 3.11+.
 8. **Nothing automated branches on a model's *high* self-reported confidence.**
    Below 0.5 escalates one rung; a high value is never a pass, a tiebreak or a
    threshold.
+9. **Gate 3 refuses rather than using a weaker judge.** A weak judge passes
+   exactly what the gate exists to catch, while reporting success.
+10. **Every writer resolves its path at call time**, never as a module-level
+    default argument. That bug once wrote test data into the real human queue.
 
 ## Where things live
 

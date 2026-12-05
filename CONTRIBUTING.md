@@ -97,29 +97,11 @@ rather than behaviour.
 
 ## The invariants
 
-These are each a bug that happened. Do not break any of them without reading
-the rationale in [docs/principles.md](docs/principles.md) and
+These are each a bug that happened. The numbered list lives in
+[AGENTS.md](AGENTS.md#invariants--do-not-break-these-without-reading-why); code and tests cite it by number, as in "AGENTS.md
+invariant 3". Do not break any of them without reading the rationale in
+[docs/principles.md](docs/principles.md) and
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-
-1. **Escalation is monotone in capability.** A failed rung never escalates to
-   a rung of equal rank. Otherwise the retry is a re-roll, not a correction.
-2. **A verifier never shares a model family with the generator.** Load-bearing;
-   `docs/principles.md` §6.
-3. **Gate 3 refuses rather than using a weaker judge.** A weak judge passes
-   exactly what the gate exists to catch, while reporting success.
-4. **Transport failures stay out of the pass rate.** An outage must never push
-   routing up the ladder.
-5. **`needs-human.md` and `outcomes.jsonl` are append-only.** They hold
-   decisions and evidence that must never be silently rewritten.
-6. **Anything that spends a dispatch appears in the run record** — including
-   malformed replies, which are neither retried nor escalated.
-7. **The meta-loop proposes diffs and never writes** to `SKILL.md`,
-   `SCHEMA.md`, or `CONSTRAINTS.md`.
-8. **Nothing automated branches on high self-reported confidence.** Low
-   confidence may escalate; high confidence is never a pass, a tiebreak,
-   or a threshold.
-9. **Every writer resolves its path at call time**, never as a module-level
-   default argument.
 
 ---
 

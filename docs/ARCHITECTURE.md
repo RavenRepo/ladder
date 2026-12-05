@@ -257,20 +257,5 @@ Write a launch in `00-launches/`. Run `./ladder lint <name>`. Then
 ## Invariants (do not break without reading why)
 
 These are each a defect that happened before it was a rule. Each has a test
-named after it.
-
-1. **Escalation is monotone in capability.** A failed rung never escalates to
-   an equal rank, or the retry is a re-roll wearing a correction's clothes.
-2. **A verifier never shares a model family with the generator.**
-3. **Gate 3 refuses rather than using a weaker judge.** A weak judge passes
-   exactly what the gate exists to catch, while reporting success.
-4. **Transport failures stay out of the pass rate.** An outage must never push
-   routing up the ladder.
-5. **`needs-human.md` and `outcomes.jsonl` are append-only.**
-6. **Anything that spends a dispatch appears in the run record** — including
-   malformed replies, which are neither retried nor escalated.
-7. **The meta-loop proposes diffs and never writes.**
-8. **Nothing automated branches on high self-reported confidence.**
-9. **Every writer resolves its path at call time**, never as a module-level
-   default argument — that bug silently wrote test data into the real human
-   queue.
+named after it. The numbered list lives in [AGENTS.md](../AGENTS.md#invariants--do-not-break-these-without-reading-why), and code
+and tests cite it by number.
