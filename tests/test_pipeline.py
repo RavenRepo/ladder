@@ -2546,6 +2546,14 @@ class TestWorkspaceContainment(unittest.TestCase):
 class TestPackaging(unittest.TestCase):
     """What CI and the release workflow check, checked here."""
 
+    def test_no_workflow_checkout_keeps_its_token(self):
+        """The Pages workflow's checkout left its token in .git/config for
+        every later step, where the other workflows' checkouts did not."""
+        for path in sorted((REPO / ".github" / "workflows").glob("*.yml")):
+            text = path.read_text()
+            self.assertEqual(text.count("actions/checkout@"),
+                             text.count("persist-credentials: false"), path.name)
+
     def test_ci_tests_every_python_version_the_package_lists(self):
         """The classifiers listed 3.11 to 3.14 while CI tested 3.11 and 3.13,
         so a release could claim versions nothing had run on."""
