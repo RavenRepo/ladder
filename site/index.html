@@ -56,6 +56,7 @@
         "description": "A model-cost optimizer for recurring LLM work: it runs each recurring task on the cheapest model tier that still passes an external, cross-family verifier gate, and lets counted pass rates decide promotion and demotion.",
         "url": "https://ravenrepo.github.io/ladder/",
         "codeRepository": "https://github.com/RavenRepo/ladder",
+        "sameAs": ["https://github.com/RavenRepo/ladder", "https://pypi.org/project/ravenrepo-ladder/"],
         "programmingLanguage": "Python",
         "runtimePlatform": "Python 3.11+",
         "license": "https://opensource.org/licenses/MIT",
@@ -95,7 +96,7 @@
           {
             "@type": "Question",
             "name": "What does it take to try ladder?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Python 3.11 or later and nothing else: ladder uses only the standard library. The mock dispatcher runs the full pipeline for free, and the test suite runs in under a second without network access or tokens." }
+            "acceptedAnswer": { "@type": "Answer", "text": "Python 3.11 or later and pipx install ravenrepo-ladder: ladder has no dependencies outside the standard library. The mock dispatcher runs the full pipeline for free, and the test suite runs in under a second without network access or tokens." }
           },
           {
             "@type": "Question",
@@ -167,12 +168,16 @@
   </div>
 
   <h2>Quick start</h2>
-  <p class="muted">Python 3.11+. Standard library only. No build step, no account. Everything below is free except <code>ladder probe</code>, which sends one real request to each surface.</p>
+  <p class="muted">Python 3.11+. Standard library only, no account. Everything below is free except <code>ladder probe</code>, which sends one real request to each surface. The package is <code>ravenrepo-ladder</code>; the <code>ladder</code> package on PyPI is a different project.</p>
+<pre><code>pipx install ravenrepo-ladder
+ladder init ~/ladder-work &amp;&amp; cd ~/ladder-work     # a workspace; any folder will do
+ladder probe --fast                               # which surfaces answer; spends one request each
+ladder lint                                       # check every launch against its own gate
+ladder run triage-failures --dispatch mock        # full pipeline, fake agents, zero cost
+ladder policy                                     # what the system now believes</code></pre>
+  <p class="muted">To work on ladder itself, clone it instead. A clone is its own workspace, and <code>./ladder</code> runs the same commands with no install or build step.</p>
 <pre><code>git clone https://github.com/RavenRepo/ladder.git &amp;&amp; cd ladder
-./ladder probe --fast                         # which surfaces answer; spends one request each
-./ladder lint                                 # check every launch against its own gate
 ./ladder run triage-failures --dispatch mock  # full pipeline, fake agents, zero cost
-./ladder policy                               # what the system now believes
 python3 -m unittest discover -s tests -t .    # the test suite: under a second, zero tokens</code></pre>
 
   <h2>Failure classes that keep the numbers honest</h2>
@@ -192,7 +197,7 @@ python3 -m unittest discover -s tests -t .    # the test suite: under a second, 
   <details open><summary>How do I reduce LLM API costs without losing quality?</summary><p>Measure instead of guessing. ladder starts every recurring task at a deliberately pessimistic floor model, trials a cheaper rung on 15% of dispatches, checks every result, with a verifier from a different model family under <code>gate: checkable</code> or <code>full</code>, and only promotes a cheaper model after 12 trials above the bar.</p></details>
   <details><summary>How is ladder different from an LLM router?</summary><p>Most routers predict per-query difficulty. ladder does not: it learns per capability (a recurring class of work) from counted, externally verified outcomes, and it never promotes a model because the model said it was confident.</p></details>
   <details><summary>Why does the API surface matter more than the model?</summary><p>In ladder's measurements the same model cost about 250 times more through a coding-agent CLI than through a plain HTTP endpoint, because the CLI adds about 22,800 tokens of harness to every call. ladder treats a tier as a surface and model pair.</p></details>
-  <details><summary>What does it take to try ladder?</summary><p>Python 3.11 or later and nothing else: ladder uses only the standard library. The mock dispatcher runs the full pipeline for free, and the test suite runs in under a second without network access or tokens.</p></details>
+  <details><summary>What does it take to try ladder?</summary><p>Python 3.11 or later and <code>pipx install ravenrepo-ladder</code>: ladder has no dependencies outside the standard library. The mock dispatcher runs the full pipeline for free, and the test suite runs in under a second without network access or tokens.</p></details>
   <details><summary>Who built ladder?</summary><p>ladder is built and maintained by <a href="https://iamamitkumar.dev">Amit Kumar</a> (<a href="https://x.com/growthperclick">@growthperclick</a>), a founder and AI engineer who builds open tooling that makes AI coding agents trustworthy and affordable.</p></details>
 
   <h2>About the author</h2>
