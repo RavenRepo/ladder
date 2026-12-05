@@ -1837,12 +1837,14 @@ class TestSubscriptionSurfaces(unittest.TestCase):
 
     def test_an_opencode_answer_without_a_model_id_is_accepted_but_noted(self):
         """The model is pinned, so a missing id is accepted, but the family
-        check did not run. An export without a model, or a stream without a
-        session, said nothing about it in the run record."""
+        check did not run. An export without a model, or with a blank id, or a
+        stream without a session, said nothing about it in the run record."""
         no_session = json.dumps({"type": "text", "part": {"text": '{"a": 1}'}})
         for name, stdout, export in (
                 ("no model", self._stream(['{"a": 1}']),
                  {"info": {"cost": 0.0002, "tokens": {"input": 6}}}),
+                ("empty id", self._stream(['{"a": 1}']), self._export("")),
+                ("blank id", self._stream(['{"a": 1}']), self._export("  ")),
                 ("no session", no_session, self._export())):
             ret, _ = self._opencode(stdout, export)
             self.assertTrue(ret.ok, name)

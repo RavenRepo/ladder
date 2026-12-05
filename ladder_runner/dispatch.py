@@ -919,7 +919,8 @@ class OpencodeDispatcher:
         # for and never answered.
         model = info.get("model")
         answered = model.get("id") if isinstance(model, dict) else None
-        answered = answered if isinstance(answered, str) else None
+        # A blank id shows no more of the family than a missing one.
+        answered = (answered.strip() or None) if isinstance(answered, str) else None
         if answered and family_of(answered) != tier.family:
             return Return(work, None, proc.stdout, False,
                           f"opencode answered from {answered!r}, which is "
