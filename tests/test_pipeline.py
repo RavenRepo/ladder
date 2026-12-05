@@ -71,6 +71,53 @@ def _scratch_workspace(live=()):
             yield root
 
 
+def _passing(work):
+    """A generator return that clears gate 1."""
+    return Return(work, {"capability": work.capability, "instance": work.instance,
+                         "claims": [{"statement": "s", "evidence": "src/a.py:1"}]},
+                  "", True)
+
+
+def _cli(*argv, launches=None, health=None):
+    """Run the `ladder` CLI in-process: (exit code, stdout, stderr).
+
+    `launches` is a dict of launch name to text, written to a scratch
+    00-launches/. `health` is the probe result as {surface: live}. Outcomes are
+    read from an empty scratch history, never the real one.
+    """
+    import importlib.machinery
+    import importlib.util
+    import io
+    import json as _json
+    from runner import launch as launch_mod
+    from runner import substrate as substrate_mod
+    path = pathlib.Path(__file__).resolve().parent.parent / "ladder"
+    loader = importlib.machinery.SourceFileLoader("ladder_cli", str(path))
+    module = importlib.util.module_from_spec(
+        importlib.util.spec_from_loader("ladder_cli", loader))
+    loader.exec_module(module)
+    out, err = io.StringIO(), io.StringIO()
+    patch = unittest.mock.patch
+    with tempfile.TemporaryDirectory() as tmp:
+        root = pathlib.Path(tmp)
+        (root / "launches").mkdir()
+        for name, text in (launches or {}).items():
+            (root / "launches" / f"{name}.md").write_text(text)
+        (root / "substrate.json").write_text(_json.dumps({"surfaces": [
+            {"name": name, "available": live}
+            for name, live in (health or {}).items()]}))
+        with patch.object(launch_mod, "LAUNCHES", root / "launches"), \
+             patch.object(substrate_mod, "HEALTH", root / "substrate.json"), \
+             patch.object(policy_mod, "OUTCOMES", root / "outcomes.jsonl"), \
+             patch.object(sys, "argv", ["ladder", *argv]), \
+             contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                code = module.main()
+            except SystemExit as exc:
+                code = exc.code
+    return code, out.getvalue(), err.getvalue()
+
+
 def _execute(**overrides):
     """`execute()` with defaults that dispatch one instance on the thin lane."""
     from runner.run import execute
@@ -539,11 +586,18 @@ class TestPolicy(unittest.TestCase):
         self.assertNotEqual(decision.tier, "haiku-4.5", "stayed on a failing rung")
 
     def test_a_dead_surface_is_never_dispatched_to(self):
-        rows = [Outcome("c", "haiku-4.5", "pass", "pass")] * 20
-        decision = choose("c", lane="thick", floor_tier="cli-opus-4.5",
-                          outcomes=rows, rng=random.Random(0),
-                          available=set())
-        self.assertIn("no rung", decision.why)
+        """With the floor's surface dead, `choose()` fell back to the floor
+        anyway and the run dispatched into the surface the probe said was
+        dead. claude-cli is dead here; only opencode is live."""
+        replies = _Replies(_passing)
+        with _scratch_workspace(live={"opencode"}), \
+             unittest.mock.patch.object(dispatch_mod, "get", replies):
+            result = _execute(lane="thick", floor_tier="cli-haiku-4.5")
+        self.assertEqual([work.tier for work, _ in replies.calls], [])
+        self.assertEqual(result.unfinished, ["alpha"])
+        self.assertIsNone(choose("c", lane="thick", floor_tier="cli-opus-4.5",
+                                 outcomes=[], rng=random.Random(0),
+                                 available=set()).tier)
 
     def test_needs_split_reports_a_capability_defined_too_broadly(self):
         """The policy's unit is the capability. That only works if its
@@ -1060,9 +1114,18 @@ class TestLaneAwareAvailability(unittest.TestCase):
     """
 
     def test_choose_refuses_when_the_lane_has_no_live_surface(self):
+        """The refusal used to carry the floor as its tier, which the run
+        dispatched: a "no" that still sent the work."""
         decision = choose("c", lane="thin", floor_tier="sonnet-5", outcomes=[],
                           rng=random.Random(0), available={"claude-cli"})
+        self.assertIsNone(decision.tier)
         self.assertIn("no rung", decision.why)
+        replies = _Replies(_passing)
+        with _scratch_workspace(live={"claude-cli"}), \
+             unittest.mock.patch.object(dispatch_mod, "get", replies):
+            result = _execute(lane="thin", floor_tier="sonnet-5")
+        self.assertEqual(replies.calls, [])
+        self.assertEqual(result.dispatched, 0)
 
     def test_a_lane_with_a_live_surface_still_selects(self):
         decision = choose("c", lane="thick", floor_tier="cli-sonnet-4.5",
@@ -1460,13 +1523,64 @@ class TestSubscriptionSurfaces(unittest.TestCase):
         self.assertEqual(verifier.drain(), [])
 
     def test_a_dispatch_override_narrows_generation_not_verification(self):
-        """`--dispatch claude-cli` used to leave opencode rungs routable, and
-        `claude -p --model opencode-go/...` was filed as transport."""
-        from runner.run import _generation_surfaces
+        """`--dispatch claude-cli` with an opencode floor handed `claude -p` an
+        opencode model id. Under the override only claude-cli rungs generate,
+        while the verifier is still picked from every live surface, or the
+        cross-family check would be lost."""
+        from runner import gate as gate_mod
         live = {"claude-cli", "opencode", "agy"}
-        self.assertEqual(_generation_surfaces(live, "claude-cli"), {"claude-cli"})
-        self.assertEqual(_generation_surfaces(live, None), live)
-        self.assertEqual(_generation_surfaces(None, "mock"), None)
+        generator = _Replies(_passing)
+        verifier = _Replies(lambda work: Return(work, {"ok": True}, "", True))
+        with _scratch_workspace(live=live), \
+             unittest.mock.patch.object(dispatch_mod, "get", generator), \
+             unittest.mock.patch.object(gate_mod, "for_tier", verifier):
+            refused = _execute(name="off", lane="thick",
+                               floor_tier="oc-deepseek-v4-pro",
+                               dispatcher_name="claude-cli")
+            self.assertEqual(generator.calls, [])
+            self.assertEqual(refused.unfinished, ["alpha"])
+            _execute(name="on", lane="thick", floor_tier="cli-haiku-4.5",
+                     dispatcher_name="claude-cli", gate_level="checkable")
+        self.assertEqual([work.tier for work, _ in generator.calls],
+                         ["cli-haiku-4.5"])
+        self.assertEqual([tiers.BY_NAME[work.tier].surface
+                          for work, _ in verifier.calls], ["opencode"])
+
+    def test_an_escalation_off_the_override_surface_is_refused(self):
+        """A quality failure climbs to the next rung up, which can be on
+        another surface. Under `--dispatch opencode` that rung's model id went
+        to `opencode -m`, so the climb is refused and the work left unfinished."""
+        failing = _Replies(lambda work: Return(
+            work, {"capability": "c", "instance": work.instance, "claims": []},
+            "", True))
+        with _scratch_workspace(live={"claude-cli", "opencode"}), \
+             unittest.mock.patch.object(dispatch_mod, "get", failing):
+            result = _execute(lane="thick", floor_tier="oc-deepseek-v4-pro",
+                              dispatcher_name="opencode")
+        self.assertEqual([work.tier for work, _ in failing.calls],
+                         ["oc-deepseek-v4-pro"])
+        self.assertEqual(result.unfinished, ["alpha"])
+        self.assertTrue(any("not on the --dispatch override" in note
+                            for note in result.notes), result.notes)
+
+    def test_dispatch_offers_only_surfaces_that_may_generate(self):
+        """`--dispatch copilot` was a choice, and copilot is verifier-only:
+        it spawned copilot to generate. opencode, which may, was missing."""
+        code, out, _ = _cli("run", "--help")
+        self.assertEqual(code, 0)
+        self.assertIn("{mock,auto,kirocc,claude-cli,opencode}", out)
+
+    def test_plan_says_when_it_would_dispatch_nothing(self):
+        """`choose()` can now refuse; the plan must say so, not crash on a
+        rung that does not exist."""
+        launch = TestLint.HEAD.format(
+            lane="thick", floor="cli-sonnet-4.5", gate="script", attempts=1,
+            ret='{"capability":"probe","instance":"x","claims":'
+                '[{"statement":"s","evidence":"src/a.py:1"}]}')
+        code, out, _ = _cli("plan", "probe", launches={"probe": launch},
+                            health={"claude-cli": False, "opencode": True})
+        self.assertEqual(code, 1)
+        self.assertIn("would dispatch nothing", out)
 
     def test_copilot_refuses_the_family_it_is_checking(self):
         """"Not Claude" was the whole guard while every thick generator was

@@ -167,6 +167,9 @@ def cmd_plan(args) -> int:
         launch.capability, lane=launch.lane, floor_tier=launch.floor_tier,
         outcomes=outcomes, weights=launch.weights, rng=rng, available=live,
         explore=launch.risk_class != "irreversible")
+    if decision.tier is None:
+        print(f"\nwould dispatch nothing: {decision.why}")
+        return 1
     print(f"\nwould dispatch at: {BOLD}{decision.tier}{OFF} — {decision.why}"
           if sys.stdout.isatty() else
           f"\nwould dispatch at: {decision.tier} — {decision.why}")
@@ -310,7 +313,8 @@ def main() -> int:
     p = sub.add_parser("run", help="run a launch")
     p.add_argument("launch")
     p.add_argument("--dispatch", default="mock",
-                   choices=["mock", "auto", "kirocc", "claude-cli", "copilot"],
+                   # Surfaces that may generate. copilot and agy are verifier-only.
+                   choices=["mock", "auto", "kirocc", "claude-cli", "opencode"],
                    help="mock (default, free) | auto (by tier) | a specific surface")
     p.add_argument("--gate", choices=["script", "checkable", "full"],
                    help="override the launch's gate level")

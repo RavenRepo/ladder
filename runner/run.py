@@ -127,6 +127,7 @@ def execute(*, name: str, capability: str, lane: str, floor_tier: str,
             batch, pending = pending[:stop.max_dispatches], pending[stop.max_dispatches:]
             works = []
             for instance, attempt, forced_tier, reason in batch:
+                refusal = None
                 if forced_tier:
                     tier, exploring = forced_tier, False
                 else:
@@ -135,6 +136,18 @@ def execute(*, name: str, capability: str, lane: str, floor_tier: str,
                         outcomes=outcomes, weights=weights, rng=rng,
                         available=generate_on)
                     tier, exploring = decision.tier, decision.exploring
+                    refusal = None if tier else decision.why
+                if tier and dispatcher_name not in (None, "mock") \
+                        and BY_NAME[tier].surface != dispatcher_name:
+                    # An escalation can climb onto another surface's rung. The
+                    # override's dispatcher would be handed that rung's model id,
+                    # so the climb is refused rather than sent somewhere wrong.
+                    refusal = (f"{tier} runs on {BY_NAME[tier].surface}, not on "
+                               f"the --dispatch override {dispatcher_name}")
+                if refusal:
+                    result.unfinished.append(instance)
+                    _note(result, f"not dispatched: {refusal}")
+                    continue
                 work = dispatch_mod.Work(
                     capability=capability, instance=instance, tier=tier,
                     prompt=prompt_for(instance), attempt=attempt,
@@ -278,6 +291,12 @@ def _generation_surfaces(surfaces: set[str] | None,
     if dispatcher_name in (None, "mock"):
         return surfaces
     return {dispatcher_name}
+
+
+def _note(result: RunResult, text: str) -> None:
+    """Add a note to the run record once, however many dispatches it covers."""
+    if text not in result.notes:
+        result.notes.append(text)
 
 
 def _charge(result: RunResult, ret) -> None:

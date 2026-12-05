@@ -189,7 +189,7 @@ def tally(outcomes: list[Outcome]) -> dict[tuple[str, str], Stats]:
 
 @dataclasses.dataclass
 class Decision:
-    tier: str
+    tier: str | None          # None: nothing may be dispatched, and `why` says so
     why: str
     exploring: bool = False
 
@@ -207,9 +207,13 @@ def choose(capability: str, *, lane: str, floor_tier: str,
     and it may escalate above it on failure, but a capability with no history
     runs there.
 
-    `available` is the set of surfaces the probe found alive. A rung whose
-    surface is dead is skipped rather than dispatched into — that is the whole
-    reason substrate health is an artifact and not an assumption.
+    `available` is the set of surfaces the probe found alive, or that a
+    `--dispatch` override narrowed generation to. A rung whose surface is not in
+    it is skipped rather than dispatched into — that is the whole reason
+    substrate health is an artifact and not an assumption. When the floor
+    itself is not among the remaining rungs the decision has no tier: falling
+    back to the floor anyway dispatched to a dead surface, or handed one
+    surface another surface's model id.
 
     `explore=False` for capabilities whose `risk_class` is `irreversible`.
     The policy may never trial a cheaper rung on work that cannot be taken
@@ -222,7 +226,10 @@ def choose(capability: str, *, lane: str, floor_tier: str,
     rungs = [t for t in climb_order(lane, weights=weights)
              if available is None or t.surface in available]
     if not rungs:
-        return Decision(floor_tier, "no rung in this lane has a live surface", False)
+        return Decision(None, "no rung in this lane has a live surface")
+    if floor_tier not in {t.name for t in rungs}:
+        return Decision(None, f"the floor tier {floor_tier!r} is not on a surface "
+                              f"this run may dispatch to")
 
     current = _settled_tier(capability, floor_tier, stats, rungs)
 
