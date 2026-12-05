@@ -345,8 +345,9 @@ The tests live in the git clone, not in the installed package:
 python3 -m unittest discover -s tests -t .
 ```
 
+It prints how many tests ran, then ends with:
+
 ```
-Ran 162 tests in 0.758s
 OK
 ```
 
