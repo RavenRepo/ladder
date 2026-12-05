@@ -36,12 +36,9 @@ Security concerns most likely to be in scope:
 
 ## Reporting a Vulnerability
 
-If you discover a security issue, please report it responsibly:
-
-1. **Preferred:** Open a [private security advisory][advisory] on the GitHub
-   repository. This keeps the report confidential until a fix is released.
-2. **Alternative:** Email the maintainers directly (see the commit history for
-   contact addresses).
+If you discover a security issue, please report it privately: open a
+[private security advisory][advisory] on the GitHub repository. This keeps the
+report confidential until a fix is released.
 
 Please include:
 
