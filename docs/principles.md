@@ -64,6 +64,9 @@ supersedes      this capability replaced that one
 contradicts     two runs disagreed about what this capability should do
 ```
 
+Neither block is built yet: nothing stores nodes or edges in this shape. What
+exists today is the launch file and the graph's memory.
+
 The graph's memory is `20-graph/outcomes.jsonl`: one append-only row per
 dispatch, recording capability, tier, gate verdict, failure class, cost and
 duration. That file is the whole learning substrate. Everything the system

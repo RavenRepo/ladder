@@ -39,7 +39,11 @@ gate         a check that can reject a return. Four of them, see below.
 constraint   a correction that carries forward. Lives in CONSTRAINTS.md.
 ```
 
-A capability node:
+A capability node, as designed. **The node and edge shapes in this file are
+design that isn't built yet.** Today a capability is a launch file's front
+matter plus its rows in `20-graph/outcomes.jsonl`. Of the fields below, `lane`,
+`risk_class` and `floor_tier` exist, as launch fields; `id`, `label` and
+`scorer` don't, and nothing stores edges.
 
 ```
 id            stable slug, never reused
@@ -85,9 +89,9 @@ supersedes     this capability replaced that one
 contradicts    two runs disagreed about what this capability should do
 ```
 
-Every edge carries an evidence field naming the run and row it came from. An
-edge with no evidence line is not an edge; it is an opinion, and it is rejected
-at gate 1.
+Not built yet. As designed, every edge carries an evidence field naming the run
+and row it came from. An edge with no evidence line is not an edge; it is an
+opinion, and it would be rejected at gate 1.
 
 ---
 
