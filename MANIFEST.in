@@ -1,0 +1,4 @@
+# setuptools puts tests/test_pipeline.py in the sdist by itself, but not the
+# fixtures and repo-root files it reads, so it could not run from there. The
+# tests run from a clone.
+prune tests

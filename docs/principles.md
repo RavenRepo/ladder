@@ -1,11 +1,11 @@
 # Principles
 
-Why this workspace is shaped the way it is. Read this before the README; the
-README tells you which commands to type, this tells you why the commands exist.
+Why this workspace is shaped the way it is. The README tells you which
+commands to type; this tells you why the commands exist.
 
-Nothing here is asserted on vibes. Every number is either measured on this
-machine (and reproducible with `ladder probe`) or carries an arXiv id you can
-go read. Where the literature is thin or contested, it says so.
+Nothing here is asserted on vibes. Every number is either measured on the
+machine this was built on (`SCHEMA.md` says how to reproduce the context
+weights) or carries an arXiv id you can go read. Where the literature is thin or contested, it says so.
 
 ---
 
@@ -64,6 +64,9 @@ supersedes      this capability replaced that one
 contradicts     two runs disagreed about what this capability should do
 ```
 
+Neither block is built yet: nothing stores nodes or edges in this shape. What
+exists today is the launch file and the graph's memory.
+
 The graph's memory is `20-graph/outcomes.jsonl`: one append-only row per
 dispatch, recording capability, tier, gate verdict, failure class, cost and
 duration. That file is the whole learning substrate. Everything the system
@@ -101,10 +104,11 @@ So the first decision for any capability is not *which tier* but **which lane**:
 - **thin lane** — kirocc HTTP, ~91 tokens of overhead, no tools. Classification,
   routing decisions, extraction, scoring, verification, summarisation. Cheap
   tiers pay for themselves enormously here.
-- **thick lane** — `claude -p`, ~22.8k tokens of overhead, full tools and repo
-  context. Work that genuinely needs to read the filesystem and edit it. Going
-  cheap here saves comparatively little, and the overhead is fixed, so what you
-  give up is the only thing you were paying for.
+- **thick lane** — `claude -p` (~22.8k tokens of overhead) and read-only
+  `opencode`, with repo context and read-only tools. Work that genuinely needs
+  to read the repo; nothing in this lane may edit it or run a shell. Going
+  cheap inside `claude -p` saves comparatively little, and the overhead is
+  fixed, so what you give up is the only thing you were paying for.
 
 Lane first, tier second. That ordering is `SCHEMA.md`'s first rule and it came
 out of the table above, not out of a paper.
@@ -120,14 +124,14 @@ classification is one bad classification.
 So down-routing is not equally safe in the two lanes even at equal measured pass
 rates, and the thick lane deserves a higher promotion bar and a shorter leash.
 This is currently a documented rule rather than a separate threshold — see
-§11.
+the note under *Node types* in [SCHEMA.md](../SCHEMA.md#node-types).
 
 ---
 
 ## 4. The substrate is a claim until you probe it
 
-`pi` advertises 41 models. `omp` advertises 58. `opencode` advertises 7 free
-ones. On probe, on the machine this was developed on:
+Two multi-provider agent CLIs advertised 41 and 58 models, and `opencode`
+advertised 7 free ones. On probe, on the machine this was developed on:
 
 > Your probe results will differ. The table below illustrates the *principle*
 > — that most advertised surfaces don't work — not a universal topology.
@@ -137,10 +141,18 @@ ones. On probe, on the machine this was developed on:
 | **kirocc** `127.0.0.1:3456` | **live** — 22 models, two families, no API key |
 | **`claude -p`** | **live** |
 | `codex exec` | 401, no credential |
-| `pi --provider opencode-go` | 401 `CreditsError`, insufficient balance |
-| `pi --provider kiro` | connection error — not pointed at the working proxy |
-| `omp --model google-antigravity/…` | 429 rate limited |
-| `opencode run` | no output in 120 s |
+| first multi-provider CLI, one provider | 401, no credit on the account |
+| first multi-provider CLI, another provider | connection error — not pointed at the working proxy |
+| second multi-provider CLI | 429 rate limited |
+| `opencode run` | no output in 120 s — later traced to stdin left open |
+
+Re-probed 2026-10-09, `opencode run` (OpenCode Go) and `agy` (Antigravity)
+both answer and are on the ladder. The "dead" opencode row was a hang: with
+stdin inherited from a non-terminal parent, `opencode run` waits on it and
+never replies. Closing stdin fixed it — a substrate failure that had been
+recorded as an availability verdict. `ladder_runner/dispatch.py` records the
+rest of what each surface needed (a private server and a dedicated read-only
+agent for opencode; an empty directory for agy).
 
 Most of the ladder anyone would have written down from the catalogs does not
 exist. Worse, the dead surfaces fail in ways that *look like research
@@ -150,9 +162,10 @@ human can act on.
 
 Two consequences, both load-bearing:
 
-1. **Availability is probed, never assumed** (`runner/substrate.py`), and the
-   probe result is an artifact selection reads. "Dead" is a credential state,
-   not a property — the weekly probe is what will notice when a card gets paid.
+1. **Availability is probed, never assumed** (`ladder_runner/substrate.py`),
+   and the probe result is an artifact selection reads. "Dead" is a credential
+   state, not a property — the weekly probe is what will notice when a
+   credential starts working again.
 2. **Transport failure is a separate failure class from quality failure.** A
    timeout is retried *clean*; a gate rejection is retried *with the reason
    attached*. Telling an agent "your last attempt timed out" is noise that can
@@ -230,9 +243,10 @@ A model is worst at catching the errors it is most likely to make.
 
 This machine makes the fix nearly free. kirocc serves **two families — Claude
 and GPT-5.6 — from one localhost endpoint**, at 744–784 ms for the cheap rungs.
-So `counter_family()` in `runner/tiers.py` is a hard constraint, not a
-preference: work generated on a Claude rung is gated on a GPT rung and vice
-versa. The literature says it is mandatory; the substrate says it costs almost
+So `counter_family()` in `ladder_runner/tiers.py` is a hard constraint, not a
+preference: in the thin lane, work generated on a Claude rung is gated on a GPT
+rung and vice versa. In the thick lane, Claude work is gated on DeepSeek, GLM,
+Qwen or Gemini, and opencode work on another of its families or on Claude. The literature says it is mandatory; the substrate says it costs almost
 nothing. They rarely agree that cleanly.
 
 **Can a *cheap* verifier gate an *expensive* generator?** Only for mechanically

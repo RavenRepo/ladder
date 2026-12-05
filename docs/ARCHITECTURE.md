@@ -28,22 +28,27 @@ flowchart TD
     EXPLORE --> DISPATCH
     SETTLED --> DISPATCH
 
-    DISPATCH["<b>dispatch</b><br/>kirocc · claude-cli · mock"]
+    DISPATCH["<b>dispatch</b><br/>kirocc · claude-cli · opencode · mock"]
     DISPATCH --> RET["<b>return</b><br/>10-returns/"]
 
     RET --> G1{"<b>gate 1 · script</b><br/>free"}
     G1 -->|fail| CLASSIFY
     G1 -->|pass| G2{"<b>gate 2 · checkable</b><br/>cheap rung, OTHER family"}
     G2 -->|fail| CLASSIFY
+    G2 -->|no admissible verdict| UNVER
     G2 -->|pass| G3{"<b>gate 3 · judgment</b><br/>peer-or-stronger, OTHER family"}
     G3 -->|fail| CLASSIFY
-    G3 -->|no admissible judge| HUMAN
+    G3 -->|no admissible verdict| UNVER
     G3 -->|pass| CONF{"confidence<br/>&lt; 0.5?"}
+
+    UNVER["<b>unverified</b><br/>not retried, not counted"]
+    UNVER --> HUMAN
 
     CONF -->|yes| DEFER["<b>deferred</b><br/>climb a rung, free"]
     CONF -->|no| PASS["<b>pass</b>"]
 
     DEFER --> DISPATCH
+    DEFER -.->|"top of the ladder"| HUMAN
     CLASSIFY{"which kind<br/>of failure?"}
     CLASSIFY -->|transport| RETRY_CLEAN["retry <b>clean</b><br/><i>nothing to correct</i>"]
     CLASSIFY -->|malformed| DROP["log and drop<br/><i>never retried</i>"]
@@ -56,6 +61,7 @@ flowchart TD
     PASS --> REC[("<b>outcomes.jsonl</b><br/><i>append</i>")]
     DROP --> REC
     DEFER --> REC
+    UNVER --> REC
     CLASSIFY --> REC
     HUMAN["<b>30-queries/</b><br/>needs-human.md"]
 
@@ -68,7 +74,9 @@ Three things that flowchart is trying to make obvious:
 
 1. **`outcomes.jsonl` is both an output and an input.** Today's verdicts are
    tomorrow's routing decision. That loop is the entire learning mechanism.
-2. **The three failure classes go to three different places.** This is the
+   A mock run's rows are the exception: they are marked simulated, and
+   routing never reads them.
+2. **The five failure classes go to different places.** This is the
    distinction most worth internalising.
 3. **The meta-review's arrow back to the launch is dotted.** It proposes; a
    human applies. Nothing automated edits the rules.
@@ -81,7 +89,7 @@ Each module owns one decision. Dependencies point downward — nothing below
 imports anything above it.
 
 ```
-ladder ............. CLI. Argument parsing and printing. No logic.
+cli.py ............. CLI. Argument parsing and printing. No logic.
   │
   ├── run.py ....... THE LOOP. Select → dispatch → gate → record → retry → stop.
   │     │            Owns: stop conditions, retry policy, run records.
@@ -89,10 +97,11 @@ ladder ............. CLI. Argument parsing and printing. No logic.
   │     ├── policy.py ...... WHICH RUNG. Reads gate verdicts, decides the tier.
   │     │                    Owns: promote/demote thresholds, exploration.
   │     │
-  │     ├── dispatch.py .... SENDING WORK. Three adapters, one interface.
+  │     ├── dispatch.py .... SENDING WORK. Six adapters, one interface.
   │     │                    Owns: prompt assembly, transport errors, backoff.
   │     │
-  │     ├── gate.py ........ ACCEPT OR REJECT. Four stages, cheapest first.
+  │     ├── gate.py ........ ACCEPT OR REJECT. Three automated stages plus a
+  │     │                    human, cheapest first.
   │     │                    Owns: evidence rules, cross-family constraint,
   │     │                          failure classification, the human queue.
   │     │
@@ -103,23 +112,29 @@ ladder ............. CLI. Argument parsing and printing. No logic.
   ├── tiers.py ....... THE LADDER. Rungs, costs, climb order, family pairing.
   │                    Pure data + ordering. No I/O.
   │
-  └── substrate.py ... WHAT IS REACHABLE. Probes surfaces, writes health.
+  ├── substrate.py ... WHAT IS REACHABLE. Probes surfaces, writes health.
+  │
+  └── workspace.py ... WHERE. Finds the workspace root on every call, never
+                       at import: --root or a clone's own folder, then
+                       LADDER_HOME, then the current folder. Creates a
+                       workspace (init) and empties one (clean).
                        No dependencies. The bottom of the stack.
 ```
 
 ### Why the split is where it is
 
 - **`tiers.py` has no I/O** so the ladder's invariants (escalation is monotone,
-  verifiers cross family) are testable as pure functions. Three tests do
-  exactly that, across every rung.
+  verifiers cross family) are testable as pure functions. The tests in
+  `TestLadderInvariants` do exactly that, across every rung.
 - **`policy.py` never dispatches.** It takes a list of outcomes and returns a
   tier name. That's why the learning behaviour can be simulated over 14 runs in
   70 milliseconds.
 - **`gate.py` never generates.** It only ever judges a `Return` it didn't
-  produce. The module literally has no path to create work.
-- **`substrate.py` imports nothing from the project.** It's the only module
-  that knows a surface can be down, and everything above it treats availability
-  as data.
+  produce. The only dispatches it makes are verifier calls at gates 2 and 3.
+- **`substrate.py` imports nothing from the project** but `workspace.py`,
+  which tells it where to write the health file. It's the only module that
+  knows a surface can be down, and everything above it treats availability as
+  data.
 
 ---
 
@@ -132,7 +147,7 @@ never overwrite launches and the graph can never overwrite returns.
 |---|---|---|
 | `SCHEMA.md`, `SKILL.md`, `CONSTRAINTS.md` | **you** (or the meta-loop's diff, applied by you) | yes |
 | `00-launches/*.md` | **you** | yes |
-| `runner/*.py`, `ladder`, `tests/` | **you** | yes |
+| `ladder_runner/*.py`, `ladder`, `tests/` | **you** | yes |
 | `10-returns/<run-id>/` | the runner | no |
 | `20-graph/outcomes.jsonl` | the runner, **append-only** | **no** |
 | `20-graph/substrate.json` | `ladder probe` | no |
@@ -153,19 +168,26 @@ The single most consequential structural fact.
 ```
                 thin lane                        thick lane
               ─────────────                    ──────────────
- surface      kirocc (HTTP)                    claude -p (subprocess)
- overhead     ~91 input tokens                 ~22,800 input tokens
- tools        none                             Read, Glob, Grep, WebSearch…
- families     claude + gpt                     claude only
- good for     classify, extract, score,        edit files, read a repo,
-              verify, summarise                multi-step work
+ surface      kirocc (HTTP)                    claude -p, opencode (+ agy,
+                                               copilot: verify only)
+ overhead     ~91 input tokens                 ~22,800 (claude -p) · ~1,200–1,900
+                                               (read-only opencode)
+ tools        none                             Read, Glob, Grep (+ web on
+                                               claude -p)
+ families     claude + gpt                     claude, deepseek, glm, qwen
+                                               generate; gemini and copilot
+                                               only verify
+ good for     classify, extract, score,        read a repo (no edits, no
+              verify, summarise                shell), multi-step work
  cheap rungs  pay off enormously               save 4.9× on a 100%-overhead floor
 ```
 
 Two consequences that surprise people:
 
-- **`gate: full` is impossible in the thick lane.** It has only one model
-  family, so there's no cross-family verifier. `lint` catches this.
+- **Thick-lane `gate: full` depends on one judge.** `agy-gemini-3.1-pro` is
+  the only non-Claude rung strong enough to judge `cli-opus-4.5` work, and it
+  runs without the repo, so it serves gate 3 only. With agy dead, `lint` says
+  gate 3 will refuse.
 - **Down-routing is riskier in the thick lane** even at the same measured pass
   rate, because multi-step failures compound at every hop. Raise `floor_tier`
   there.
@@ -187,15 +209,16 @@ One row in `outcomes.jsonl` per dispatch:
   "run_id": "20260913T141256Z-triage-failures",
   "cost_usd": 0.0,
   "seconds": 0.81,
-  "stamp": "2026-09-13T14:12:56+00:00"
+  "stamp": "2026-09-13T14:12:56+00:00",
+  "simulated": false
 }
 ```
 
 Everything the system believes is derived from these rows by `policy.tally()`:
 
 ```
-for each (capability, tier):
-    trials    = rows where verdict not in (transport, deferred)
+for each (capability, tier), over rows that are not simulated:
+    trials    = rows where verdict not in (transport, deferred, unverified)
     passes    = rows where verdict == pass
     rate      = passes / trials
     decided   = trials >= 12
@@ -215,11 +238,14 @@ the cross-family constraint keys on. Run the tests; the invariant tests sweep
 every rung, so a badly ranked addition fails immediately.
 
 ### Add a surface
-1. Write a `probe_*()` in `substrate.py` that sends one real request.
+1. Write a `probe_*()` in `substrate.py` that sends one real request, and
+   record the surface's fixed context in `MEASURED_CONTEXT_WEIGHT`.
 2. Add it to `probe_all()`.
 3. Write a dispatcher class in `dispatch.py` with a `run(works) -> [Return]`
    method, and register it in `DISPATCHERS`.
-4. Add tiers pointing at it.
+4. Add tiers pointing at it, each with its `billing`. A surface serving more
+   than one model family goes in `MULTI_FAMILY_SURFACES` in `tiers.py`.
+5. If it may generate work, add it to the `--dispatch` choices in `cli.py`.
 
 The `Return` contract is the only thing that matters: set `transport_error=True`
 when the model **never answered**, and leave `record=None` when it answered
@@ -240,20 +266,5 @@ Write a launch in `00-launches/`. Run `./ladder lint <name>`. Then
 ## Invariants (do not break without reading why)
 
 These are each a defect that happened before it was a rule. Each has a test
-named after it.
-
-1. **Escalation is monotone in capability.** A failed rung never escalates to
-   an equal rank, or the retry is a re-roll wearing a correction's clothes.
-2. **A verifier never shares a model family with the generator.**
-3. **Gate 3 refuses rather than using a weaker judge.** A weak judge passes
-   exactly what the gate exists to catch, while reporting success.
-4. **Transport failures stay out of the pass rate.** An outage must never push
-   routing up the ladder.
-5. **`needs-human.md` and `outcomes.jsonl` are append-only.**
-6. **Anything that spends a dispatch appears in the run record** — including
-   malformed replies, which are neither retried nor escalated.
-7. **The meta-loop proposes diffs and never writes.**
-8. **Nothing automated branches on high self-reported confidence.**
-9. **Every writer resolves its path at call time**, never as a module-level
-   default argument — that bug silently wrote test data into the real human
-   queue.
+named after it. The numbered list lives in [AGENTS.md](../AGENTS.md#invariants--do-not-break-these-without-reading-why), and code
+and tests cite it by number.

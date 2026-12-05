@@ -19,11 +19,12 @@ own example return cannot pass its own gate, nothing it dispatches will.
 from __future__ import annotations
 
 import json
+import random
 import re
 
 from .gate import check_shape
-from .launch import Launch, list_launches
-from . import substrate
+from .launch import Launch, LaunchError, launch_paths, load_launch
+from . import policy, substrate
 from .tiers import BY_NAME, counter_family, escalation_path
 
 _JSONISH = re.compile(r"\{.*\}", re.DOTALL)
@@ -59,21 +60,50 @@ def lint(launch: Launch) -> list[str]:
         # so the rung generating the work at gate time is frequently a rung the
         # floor merely leads to — and gate 3's judge has to be peer-or-stronger
         # than THAT. Checking the floor only lints clean and then refuses on the
-        # first retry. Check #2 above already walks the same path.
-        generators = [BY_NAME[launch.floor_tier]]
-        if launch.max_attempts > 1:
-            generators += escalation_path(launch.floor_tier, weights=launch.weights)
+        # first retry. Only its live rungs, though: a run's retry skips a rung
+        # on a dead surface, so no retry reaches it.
 
         # And a rung whose surface the probe found dead is not a verifier.
         # `ModelVerifier.pick` filters by live surfaces; a check that does not
         # is answering a different question from the one the run will ask.
         # Without this the thick lane's whole gate hangs on one optional
         # third-party binary and the cheapest check in the workspace is silent
-        # about it.
-        live = set(substrate.available())
+        # about it. No health record is unknown and leaves every rung in; a
+        # recorded empty set is nothing live, as `choose()` reads it.
+        health = substrate.read_health()
+        live = substrate.available(health=health)
+        live = None if live is None else set(live)
+        if health.get("corrupt"):
+            findings.append(substrate.UNREADABLE)
+        # The generating rung too: `plan` and `run` ask `choose()`, which finds
+        # nothing to dispatch when no rung in reach is live. History only picks
+        # among live rungs, so an empty one answers whether any rung is live.
+        if live is not None:
+            decision = policy.choose(
+                launch.capability, lane=launch.lane, floor_tier=launch.floor_tier,
+                outcomes=[], weights=launch.weights, rng=random.Random(0),
+                available=live, explore=False)
+            if decision.tier is None:
+                findings.append(f"nothing would generate this launch: {decision.why}")
+        generators = [BY_NAME[launch.floor_tier]]
+        if launch.max_attempts > 1:
+            generators += escalation_path(launch.floor_tier, weights=launch.weights,
+                                          available=live)
         for here in generators:
             others = [t for t in counter_family(here.name)
-                      if not live or t.surface in live]
+                      if live is None or t.surface in live]
+            # Gate 2 checks that cited locators exist, so a rung that runs
+            # without the repo cannot serve it — `ModelVerifier.pick` skips
+            # those, and the linter has to ask the same question.
+            checkers = [t for t in others if not t.judgment_only]
+            if launch.gate in ("checkable", "full") and others and not checkers:
+                findings.append(
+                    f"gate {launch.gate!r} needs a gate 2 verifier that can read "
+                    f"the repo for {here.name!r}, and every live rung outside "
+                    f"{here.family!r} is judgment-only "
+                    f"({', '.join(t.name for t in others)}). Every return would "
+                    "fail closed at gate 2.")
+                continue
             where = ("" if here.name == launch.floor_tier
                      else f" (reached by escalation from {launch.floor_tier!r})")
             if launch.gate in ("checkable", "full") and not others:
@@ -91,8 +121,9 @@ def lint(launch: Launch) -> list[str]:
                 # Gate 3 refuses rather than falling back to a weaker judge, so
                 # a counter-family rung that is merely present is not enough: it
                 # has to be peer-or-stronger than the rung that generated it.
-                if not [t for t in others if t.rank <= here.rank]:
-                    strongest = min(others, key=lambda t: t.rank)
+                judges = [t for t in others if not t.checkable_only]
+                if not [t for t in judges if t.rank <= here.rank]:
+                    strongest = min(judges or others, key=lambda t: t.rank)
                     findings.append(
                         f"gate 'full' needs a judge of a different model family "
                         f"at {here.name!r}{where}'s rank or better. The "
@@ -152,9 +183,9 @@ def _check_example_return(launch: Launch) -> list[str]:
                 "returns will not either."]
 
     findings = []
-    # The launch's own prompt is the source text an agent would be quoting
-    # from, with one instance interpolated. That is what the gate will use.
-    source = launch.prompt_for(launch.instances[0]) if launch.instances else ""
+    # An instance is the source text an agent quotes from. That is what the
+    # gate will use.
+    source = launch.instances[0] if launch.instances else ""
     errors = check_shape(example, source_text=source)
     for error in errors:
         if "does not appear in the source text" in error:
@@ -177,4 +208,14 @@ def _check_example_return(launch: Launch) -> list[str]:
 
 
 def lint_all() -> dict[str, list[str]]:
-    return {launch.name: lint(launch) for launch in list_launches()}
+    """Every launch, including the ones that cannot be parsed: skipping those
+    reported a broken launch as nothing to lint."""
+    results = {}
+    for path in launch_paths():
+        try:
+            launch = load_launch(path.name, path.parent, validate=False)
+        except LaunchError as exc:
+            results[path.stem] = [str(exc)]
+            continue
+        results[path.stem] = lint(launch)
+    return results

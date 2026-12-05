@@ -38,10 +38,9 @@ deliberately unclever:
   - DEMOTE back up if the current rung falls below the bar minus a hysteresis
     band, so a policy does not oscillate on noise.
 
-The asymmetry is deliberate: promotion (getting cheaper) requires a minimum
-sample size, demotion (getting safer) does not. Being wrong about "this cheap
-rung is fine" costs quality on every future run; being wrong about "go back up"
-costs money on a few.
+Both wait for MIN_SAMPLES counted trials on the rung. Then promotion needs a
+pass rate of at least PROMOTE_AT, and demotion one below DEMOTE_BELOW; the gap
+between the two is the hysteresis band.
 
 What this is not
 ----------------
@@ -61,10 +60,8 @@ import json
 import pathlib
 import random
 
+from . import workspace
 from .tiers import BY_NAME, climb_order, escalation_path
-
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-OUTCOMES = ROOT / "20-graph" / "outcomes.jsonl"
 
 # --- the constants the policy turns on ------------------------------------
 # These live here rather than in a config file because changing them changes
@@ -73,7 +70,7 @@ OUTCOMES = ROOT / "20-graph" / "outcomes.jsonl"
 
 MIN_SAMPLES = 12        # trials on a rung before it may become current
 PROMOTE_AT = 0.90       # gate pass rate a cheaper rung must clear to be adopted
-DEMOTE_BELOW = 0.75     # current rung falling below this goes back up at once
+DEMOTE_BELOW = 0.75     # a current rung with MIN_SAMPLES trials below this climbs
 EXPLORE_RATE = 0.15     # fraction of dispatches that trial one rung cheaper
 SPLIT_SPREAD = 0.35     # pass-rate spread across instances that means "too broad"
 
@@ -85,6 +82,7 @@ class Outcome:
     capability: str
     tier: str
     verdict: str              # pass | quality | transport | malformed | deferred
+                              # | unverified
     gate_stage: str           # script | checkable | judgment | pass
     reason: str = ""
     cost_usd: float = 0.0
@@ -92,6 +90,10 @@ class Outcome:
     run_id: str = ""
     instance: str = ""        # optional: which concrete item, for needs_split
     stamp: str = ""
+    # True for a mock run's rows. They share this file so it stays the one
+    # append-only record, and nothing that routes real work reads them: a mock
+    # pass is not evidence that any model can do anything.
+    simulated: bool = False
 
     @classmethod
     def from_row(cls, row: dict) -> "Outcome":
@@ -107,9 +109,10 @@ def record(outcome: Outcome, path: pathlib.Path | None = None) -> None:
     invisible. A run record that shows a clean stop while dispatches went
     unaccounted for is worse than no record.
     """
-    path = path or OUTCOMES
+    path = path or workspace.root() / "20-graph" / "outcomes.jsonl"
     if not outcome.stamp:
         outcome.stamp = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+    workspace.ensure_file_inside(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(dataclasses.asdict(outcome), sort_keys=True) + "\n")
@@ -118,9 +121,9 @@ def record(outcome: Outcome, path: pathlib.Path | None = None) -> None:
 def load(path: pathlib.Path | None = None) -> list[Outcome]:
     # Resolved at call time, not bound at definition time: a module-level
     # default freezes the path when the module is imported, so a caller that
-    # redirects OUTCOMES (a test, a scratch run, a second workspace) silently
-    # reads one file while writing another. That bug cost an afternoon.
-    path = path or OUTCOMES
+    # redirects the workspace (a test, a scratch run, a second workspace)
+    # silently reads one file while writing another. That bug cost an afternoon.
+    path = path or workspace.root() / "20-graph" / "outcomes.jsonl"
     if not path.exists():
         return []
     outcomes = []
@@ -145,7 +148,11 @@ class Stats:
 
     trials: int = 0
     passes: int = 0
-    transport: int = 0      # excluded from the rate: not evidence about quality
+    # The three below are excluded from the rate: none is evidence about the
+    # rung's quality. Counted apart so `ladder policy` can say which it was.
+    transport: int = 0
+    deferred: int = 0
+    unverified: int = 0
 
     @property
     def rate(self) -> float:
@@ -172,12 +179,20 @@ def tally(outcomes: list[Outcome]) -> dict[tuple[str, str], Stats]:
     stats: dict[tuple[str, str], Stats] = collections.defaultdict(Stats)
     for outcome in outcomes:
         cell = stats[(outcome.capability, outcome.tier)]
-        if outcome.verdict in ("transport", "deferred"):
-            # `deferred` is an honest low-confidence signal that we acted on.
-            # Counting it against the rung would punish the model for telling
-            # the truth and train the next one to overclaim instead — and
-            # overclaiming is the failure this gate cannot see.
+        if outcome.verdict == "transport":
             cell.transport += 1
+            continue
+        if outcome.verdict == "deferred":
+            # An honest low-confidence signal that we acted on. Counting it
+            # against the rung would punish the model for telling the truth
+            # and train the next one to overclaim instead — and overclaiming is
+            # the failure this gate cannot see.
+            cell.deferred += 1
+            continue
+        if outcome.verdict == "unverified":
+            # No verifier could judge the record. That is about the ladder,
+            # not about the rung that wrote it.
+            cell.unverified += 1
             continue
         cell.trials += 1
         if outcome.verdict == "pass":
@@ -189,7 +204,7 @@ def tally(outcomes: list[Outcome]) -> dict[tuple[str, str], Stats]:
 
 @dataclasses.dataclass
 class Decision:
-    tier: str
+    tier: str | None          # None: nothing may be dispatched, and `why` says so
     why: str
     exploring: bool = False
 
@@ -207,22 +222,35 @@ def choose(capability: str, *, lane: str, floor_tier: str,
     and it may escalate above it on failure, but a capability with no history
     runs there.
 
-    `available` is the set of surfaces the probe found alive. A rung whose
-    surface is dead is skipped rather than dispatched into — that is the whole
-    reason substrate health is an artifact and not an assumption.
+    `available` is the set of surfaces the probe found alive, or that a
+    `--dispatch` override narrowed generation to. A rung whose surface is not in
+    it is skipped rather than dispatched into — that is the whole reason
+    substrate health is an artifact and not an assumption. When the floor
+    itself is not among the remaining rungs the decision has no tier: falling
+    back to the floor anyway dispatched to a dead surface, or handed one
+    surface another surface's model id.
 
     `explore=False` for capabilities whose `risk_class` is `irreversible`.
     The policy may never trial a cheaper rung on work that cannot be taken
     back: exploration is a controlled experiment, and an experiment you cannot
     undo is not controlled. Such a capability runs at `floor_tier` or above,
-    always, and gets cheaper only when a human moves its floor.
+    always, and gets cheaper only when a human moves its floor. Rungs below
+    the floor are not candidates at all, so passing history on one, earned
+    before the capability was declared irreversible, cannot promote it there.
     """
     rng = rng or random.Random()
-    stats = tally(outcomes if outcomes is not None else load())
+    stats = tally([o for o in (outcomes if outcomes is not None else load())
+                   if not o.simulated])
     rungs = [t for t in climb_order(lane, weights=weights)
              if available is None or t.surface in available]
     if not rungs:
-        return Decision(floor_tier, "no rung in this lane has a live surface", False)
+        return Decision(None, "no rung in this lane has a live surface")
+    if floor_tier not in {t.name for t in rungs}:
+        return Decision(None, f"the floor tier {floor_tier!r} is not on a surface "
+                              f"this run may dispatch to")
+    if not explore:
+        floor_rank = BY_NAME[floor_tier].rank
+        rungs = [t for t in rungs if t.name == floor_tier or t.rank < floor_rank]
 
     current = _settled_tier(capability, floor_tier, stats, rungs)
 
@@ -230,8 +258,7 @@ def choose(capability: str, *, lane: str, floor_tier: str,
     # further exploration downward.
     here = stats.get((capability, current))
     if here and here.decided and here.rate < DEMOTE_BELOW:
-        upward = [t for t in escalation_path(current, weights=weights)
-                  if available is None or t.surface in available]
+        upward = escalation_path(current, weights=weights, available=available)
         if upward:
             return Decision(
                 upward[0].name,
@@ -294,10 +321,13 @@ def _explore_target(capability: str, current: str,
 def _why_current(capability: str, tier: str, floor_tier: str,
                  stats: dict[tuple[str, str], Stats]) -> str:
     cell = stats.get((capability, tier))
+    # "live": mock rows are not in `stats`, so a capability that has only run
+    # under mock still has no history the policy routes on. "at <rung>": the
+    # lookup is for this rung only, and other rungs may have live history.
     if tier == floor_tier and not cell:
-        return "no history; running at the declared floor tier"
+        return f"no live history at {tier}; running at the declared floor tier"
     if not cell:
-        return "no history at this rung"
+        return f"no live history at {tier}"
     if cell.decided:
         return f"{cell.rate:.0%} gate pass over {cell.trials} trials"
     return f"only {cell.trials}/{MIN_SAMPLES} trials; holding"
@@ -318,7 +348,8 @@ def needs_split(capability: str, outcomes: list[Outcome] | None = None) -> dict 
     """
     outcomes = outcomes if outcomes is not None else load()
     rows = [o for o in outcomes
-            if o.capability == capability and o.instance and o.verdict != "transport"]
+            if o.capability == capability and o.instance
+            and o.verdict not in ("transport", "unverified")]
     if len(rows) < MIN_SAMPLES:
         return None
 
@@ -348,21 +379,27 @@ def needs_split(capability: str, outcomes: list[Outcome] | None = None) -> dict 
 
 
 def report(outcomes: list[Outcome] | None = None) -> list[dict]:
-    """Current policy state, per capability. What `ladder policy` prints."""
+    """Current policy state, per capability. What `ladder policy` prints.
+
+    `tiers` is what routing reads. `simulated` is the mock runs' tally, kept
+    apart so a first mock run still has something to show.
+    """
     outcomes = outcomes if outcomes is not None else load()
-    stats = tally(outcomes)
-    capabilities = sorted({c for c, _ in stats})
-    rows = []
-    for capability in capabilities:
-        cells = [(tier, cell) for (cap, tier), cell in stats.items() if cap == capability]
-        cells.sort(key=lambda pair: BY_NAME[pair[0]].rank if pair[0] in BY_NAME else 99)
-        rows.append({
-            "capability": capability,
-            "tiers": [
-                {"tier": tier, "trials": cell.trials, "rate": round(cell.rate, 3),
-                 "transport": cell.transport, "decided": cell.decided}
-                for tier, cell in cells
-            ],
-            "split": needs_split(capability, outcomes),
-        })
-    return rows
+    live = [o for o in outcomes if not o.simulated]
+    stats = tally(live)
+    simulated = tally([o for o in outcomes if o.simulated])
+    capabilities = sorted({c for c, _ in stats} | {c for c, _ in simulated})
+    return [{"capability": capability,
+             "tiers": _cells(capability, stats),
+             "simulated": _cells(capability, simulated),
+             "split": needs_split(capability, live)}
+            for capability in capabilities]
+
+
+def _cells(capability: str, stats: dict[tuple[str, str], Stats]) -> list[dict]:
+    cells = [(tier, cell) for (cap, tier), cell in stats.items() if cap == capability]
+    cells.sort(key=lambda pair: BY_NAME[pair[0]].rank if pair[0] in BY_NAME else 99)
+    return [{"tier": tier, "trials": cell.trials, "rate": round(cell.rate, 3),
+             "transport": cell.transport, "deferred": cell.deferred,
+             "unverified": cell.unverified, "decided": cell.decided}
+            for tier, cell in cells]

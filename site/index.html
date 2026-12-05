@@ -56,10 +56,11 @@
         "description": "A model-cost optimizer for recurring LLM work: it runs each recurring task on the cheapest model tier that still passes an external, cross-family verifier gate, and lets counted pass rates decide promotion and demotion.",
         "url": "https://ravenrepo.github.io/ladder/",
         "codeRepository": "https://github.com/RavenRepo/ladder",
+        "sameAs": ["https://github.com/RavenRepo/ladder", "https://pypi.org/project/ravenrepo-ladder/"],
         "programmingLanguage": "Python",
         "runtimePlatform": "Python 3.11+",
         "license": "https://opensource.org/licenses/MIT",
-        "version": "0.1.0",
+        "version": "0.2.0",
         "keywords": "LLM cost optimization, model routing, LLM evaluation, cross-family verification, LLMOps",
         "author": { "@id": "https://iamamitkumar.dev/#person" },
         "maintainer": { "@id": "https://iamamitkumar.dev/#person" }
@@ -80,7 +81,7 @@
           {
             "@type": "Question",
             "name": "How do I reduce LLM API costs without losing quality?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Measure instead of guessing. ladder starts every recurring task at a deliberately pessimistic floor model, trials a cheaper rung on 15% of dispatches, checks every result with a verifier from a different model family, and only promotes a cheaper model after 12 trials above the bar." }
+            "acceptedAnswer": { "@type": "Answer", "text": "Measure instead of guessing. ladder starts every recurring task at a deliberately pessimistic floor model, trials a cheaper rung on 15% of dispatches, checks every result, with a verifier from a different model family under gate: checkable or full, and only promotes a cheaper model after 12 trials above the bar." }
           },
           {
             "@type": "Question",
@@ -95,7 +96,7 @@
           {
             "@type": "Question",
             "name": "What does it take to try ladder?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Python 3.11 or later and nothing else: ladder uses only the standard library. The mock dispatcher runs the full pipeline for free, and the 79 tests run in under a tenth of a second without network access or tokens." }
+            "acceptedAnswer": { "@type": "Answer", "text": "Python 3.11 or later and pipx install ravenrepo-ladder: ladder has no dependencies outside the standard library. The mock dispatcher runs the full pipeline for free, and the test suite runs in under a second without network access or tokens." }
           },
           {
             "@type": "Question",
@@ -162,18 +163,22 @@
     </div>
     <div class="card">
       <h3>3. The learning loop</h3>
-      <p>Each capability starts at a pessimistic floor. 15% of dispatches trial the cheapest undecided rung. Promotion needs 12 trials above the bar; demotion does not. Transport failures (timeouts, 401, 502) stay out of the pass rate, so an outage never pushes routing up the ladder.</p>
+      <p>Each capability starts at a pessimistic floor. 15% of dispatches trial the cheapest undecided rung. Promotion and demotion both wait for 12 trials: promotion then needs a 90% pass rate, demotion a rate below 75%. Transport failures (timeouts, 401, 502) stay out of the pass rate, so an outage never pushes routing up the ladder.</p>
     </div>
   </div>
 
   <h2>Quick start</h2>
-  <p class="muted">Python 3.11+. Standard library only. No build step, no account, no cost.</p>
+  <p class="muted">Python 3.11+. Standard library only, no account. Everything below is free except <code>ladder probe</code>, which sends one real request to each surface. The package is <code>ravenrepo-ladder</code>; the <code>ladder</code> package on PyPI is a different project.</p>
+<pre><code>pipx install ravenrepo-ladder
+ladder init ~/ladder-work &amp;&amp; cd ~/ladder-work     # a workspace; any folder will do
+ladder probe --fast                               # which surfaces answer; spends one request each
+ladder lint                                       # check every launch against its own gate
+ladder run triage-failures --dispatch mock        # full pipeline, fake agents, zero cost
+ladder policy                                     # what the system now believes</code></pre>
+  <p class="muted">To work on ladder itself, clone it instead. A clone is its own workspace, and <code>./ladder</code> runs the same commands with no install or build step.</p>
 <pre><code>git clone https://github.com/RavenRepo/ladder.git &amp;&amp; cd ladder
-./ladder probe                                # which surfaces are reachable
-./ladder lint                                 # check every launch against its own gate
 ./ladder run triage-failures --dispatch mock  # full pipeline, fake agents, zero cost
-./ladder policy                               # what the system now believes
-python3 -m unittest discover -s tests -t .    # 79 tests, under 0.1 s, zero tokens</code></pre>
+python3 -m unittest discover -s tests -t .    # the test suite: under a second, zero tokens</code></pre>
 
   <h2>Failure classes that keep the numbers honest</h2>
   <table>
@@ -184,14 +189,15 @@ python3 -m unittest discover -s tests -t .    # 79 tests, under 0.1 s, zero toke
       <tr><td>transport failed</td><td>never answered</td><td>retried; excluded from the pass rate</td></tr>
       <tr><td>malformed</td><td>answered outside the schema</td><td>dropped; counts against the rung</td></tr>
       <tr><td>deferred</td><td>passed with confidence below 0.5</td><td>escalated one rung; excluded from the pass rate</td></tr>
+      <tr><td>unverified</td><td>no admissible verifier could judge it</td><td>not retried; goes to a human; excluded from the pass rate</td></tr>
     </tbody>
   </table>
 
   <h2>FAQ</h2>
-  <details open><summary>How do I reduce LLM API costs without losing quality?</summary><p>Measure instead of guessing. ladder starts every recurring task at a deliberately pessimistic floor model, trials a cheaper rung on 15% of dispatches, checks every result with a verifier from a different model family, and only promotes a cheaper model after 12 trials above the bar.</p></details>
+  <details open><summary>How do I reduce LLM API costs without losing quality?</summary><p>Measure instead of guessing. ladder starts every recurring task at a deliberately pessimistic floor model, trials a cheaper rung on 15% of dispatches, checks every result, with a verifier from a different model family under <code>gate: checkable</code> or <code>full</code>, and only promotes a cheaper model after 12 trials above the bar.</p></details>
   <details><summary>How is ladder different from an LLM router?</summary><p>Most routers predict per-query difficulty. ladder does not: it learns per capability (a recurring class of work) from counted, externally verified outcomes, and it never promotes a model because the model said it was confident.</p></details>
   <details><summary>Why does the API surface matter more than the model?</summary><p>In ladder's measurements the same model cost about 250 times more through a coding-agent CLI than through a plain HTTP endpoint, because the CLI adds about 22,800 tokens of harness to every call. ladder treats a tier as a surface and model pair.</p></details>
-  <details><summary>What does it take to try ladder?</summary><p>Python 3.11 or later and nothing else: ladder uses only the standard library. The mock dispatcher runs the full pipeline for free, and the 79 tests run in under a tenth of a second without network access or tokens.</p></details>
+  <details><summary>What does it take to try ladder?</summary><p>Python 3.11 or later and <code>pipx install ravenrepo-ladder</code>: ladder has no dependencies outside the standard library. The mock dispatcher runs the full pipeline for free, and the test suite runs in under a second without network access or tokens.</p></details>
   <details><summary>Who built ladder?</summary><p>ladder is built and maintained by <a href="https://iamamitkumar.dev">Amit Kumar</a> (<a href="https://x.com/growthperclick">@growthperclick</a>), a founder and AI engineer who builds open tooling that makes AI coding agents trustworthy and affordable.</p></details>
 
   <h2>About the author</h2>
