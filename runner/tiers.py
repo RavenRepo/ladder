@@ -177,7 +177,7 @@ LADDER: tuple[Tier, ...] = (
 
     # --- thin lane · kirocc · GPT family ----------------------------------
     # These exist for one structural reason: a verifier must not share a
-    # family with the generator. See gates/ and docs/principles.md.
+    # family with the generator. See docs/principles.md.
     Tier("gpt-5.6-sol", "kirocc", "gpt-5.6-sol", Lane.THIN, "gpt", 2,
          Cost(0.0, 91, 0.75),
          "Cross-family verifier for Claude-generated work.",

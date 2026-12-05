@@ -122,7 +122,7 @@ def cmd_policy(args) -> int:
 def cmd_launches(args) -> int:
     launches = list_launches()
     if not launches:
-        print("no launches in 00-launches/. See templates/launch.md")
+        print('no launches in 00-launches/. See "Writing a launch" in README.md')
         return 0
     for launch in launches:
         print(f"{launch.name:<24} {launch.capability:<22} "
