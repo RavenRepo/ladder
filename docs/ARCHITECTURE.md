@@ -117,13 +117,13 @@ ladder ............. CLI. Argument parsing and printing. No logic.
 ### Why the split is where it is
 
 - **`tiers.py` has no I/O** so the ladder's invariants (escalation is monotone,
-  verifiers cross family) are testable as pure functions. Three tests do
-  exactly that, across every rung.
+  verifiers cross family) are testable as pure functions. The tests in
+  `TestLadderInvariants` do exactly that, across every rung.
 - **`policy.py` never dispatches.** It takes a list of outcomes and returns a
   tier name. That's why the learning behaviour can be simulated over 14 runs in
   70 milliseconds.
 - **`gate.py` never generates.** It only ever judges a `Return` it didn't
-  produce. The module literally has no path to create work.
+  produce. The only dispatches it makes are verifier calls at gates 2 and 3.
 - **`substrate.py` imports nothing from the project.** It's the only module
   that knows a surface can be down, and everything above it treats availability
   as data.

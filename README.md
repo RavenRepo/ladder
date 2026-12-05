@@ -33,7 +33,7 @@ git clone https://github.com/RavenRepo/ladder.git && cd ladder
 ./ladder lint                                     # check all launches against their own gates
 ./ladder run triage-failures --dispatch mock       # full pipeline, fake agents, zero cost
 ./ladder policy                                   # what the system now believes
-python3 -m unittest discover -s tests -t .        # 101 tests, <0.1s, zero tokens
+python3 -m unittest discover -s tests -t .        # the test suite: under a second, zero tokens
 ```
 
 `ladder probe` is the one command that spends. It sends one real request to each surface: the kirocc endpoint, `claude -p`, `copilot`, `agy` and `opencode`, and without `--fast` also `codex exec`, `pi` and `omp`. Use `--fast`. Every other command above is free. See [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) for the full guided walkthrough.
@@ -215,7 +215,7 @@ The thick lane has four surfaces, all CLIs billed as subscription quota, with tw
 | [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) | Guided first hour -- every command but `ladder probe` is free |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Data flow, module map, mermaid diagram, how to extend |
 | [docs/GLOSSARY.md](docs/GLOSSARY.md) | Precise definitions: rung, lane, capability, deferred, ... |
-| [docs/principles.md](docs/principles.md) | Why it's built this way -- measurements and 37 citations |
+| [docs/principles.md](docs/principles.md) | Why it's built this way -- measurements and 33 cited papers |
 | [SCHEMA.md](SCHEMA.md) | The contract: node types, edge types, thresholds |
 | [AGENTS.md](AGENTS.md) | Conventions and invariants for changing the code |
 
@@ -246,7 +246,7 @@ Most routers predict per-query difficulty. `ladder` learns per capability (a rec
 The same model cost about 250x more through `claude -p` than through a plain HTTP endpoint, because the CLI adds about 22,800 tokens of harness to every call. A tier is a *(surface, model)* pair for that reason.
 
 **What does it take to try it?**
-Python 3.11+ and nothing else. The mock dispatcher runs the full pipeline for free, and the 79 tests run in under a tenth of a second with no network and no tokens.
+Python 3.11+ and nothing else. The mock dispatcher runs the full pipeline for free, and the test suite runs in under a second with no network and no tokens.
 
 ## Contributing
 

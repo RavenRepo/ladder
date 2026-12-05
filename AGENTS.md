@@ -28,7 +28,7 @@ want `SKILL.md` instead — and it's already in your prompt.
 ## Commands
 
 ```bash
-python3 -m unittest discover -s tests -t .   # 101 tests, under a second, free
+python3 -m unittest discover -s tests -t .   # the suite: under a second, free
 ./ladder lint                                 # cheapest check; run after editing a launch
 ./ladder run <launch> --dispatch mock         # full pipeline, spends nothing
 ./ladder probe --fast                         # what is reachable; spends one request per surface

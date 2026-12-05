@@ -10,8 +10,8 @@ are confidently wrong in ways that are hard to review.
 ## Getting started
 
 ```bash
-git clone <repo-url> && cd ladder
-python3 -m unittest discover -s tests -t .   # 101 tests, <0.1s, free
+git clone https://github.com/RavenRepo/ladder.git && cd ladder
+python3 -m unittest discover -s tests -t .   # under a second, free
 ./ladder run triage-failures --dispatch mock  # full pipeline, spends nothing
 ```
 
@@ -72,7 +72,7 @@ prevents — that's the fastest route to understanding the constraints.
 python3 -m unittest discover -s tests -t .
 ```
 
-101 tests, under a tenth of a second, no network, no tokens, completely free.
+Under a second, no network, no tokens, completely free.
 Run them before every commit.
 
 The tests cover:
@@ -182,7 +182,7 @@ the ladder's economics depend on free checks running first.
 
 Before opening a PR:
 
-1. **Run the tests.** `python3 -m unittest discover -s tests -t .` — all 101
+1. **Run the tests.** `python3 -m unittest discover -s tests -t .` — all
    must pass.
 2. **Run lint** on any launch you touched. `./ladder lint <name>`.
 3. **Run a mock.** `./ladder run <name> --dispatch mock` on any launch

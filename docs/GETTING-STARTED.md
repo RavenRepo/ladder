@@ -301,11 +301,11 @@ python3 -m unittest discover -s tests -t .
 ```
 
 ```
-Ran 101 tests in 0.081s
+Ran 101 tests in 0.155s
 OK
 ```
 
-Under a tenth of a second, zero tokens. **Every test docstring names the defect
+Under a second, zero tokens. **Every test docstring names the defect
 it prevents** — reading them is the fastest way to understand why the code is
 shaped the way it is. Start with `TestLadderInvariants`.
 

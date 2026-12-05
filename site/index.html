@@ -95,7 +95,7 @@
           {
             "@type": "Question",
             "name": "What does it take to try ladder?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Python 3.11 or later and nothing else: ladder uses only the standard library. The mock dispatcher runs the full pipeline for free, and the 79 tests run in under a tenth of a second without network access or tokens." }
+            "acceptedAnswer": { "@type": "Answer", "text": "Python 3.11 or later and nothing else: ladder uses only the standard library. The mock dispatcher runs the full pipeline for free, and the test suite runs in under a second without network access or tokens." }
           },
           {
             "@type": "Question",
@@ -173,7 +173,7 @@
 ./ladder lint                                 # check every launch against its own gate
 ./ladder run triage-failures --dispatch mock  # full pipeline, fake agents, zero cost
 ./ladder policy                               # what the system now believes
-python3 -m unittest discover -s tests -t .    # 79 tests, under 0.1 s, zero tokens</code></pre>
+python3 -m unittest discover -s tests -t .    # the test suite: under a second, zero tokens</code></pre>
 
   <h2>Failure classes that keep the numbers honest</h2>
   <table>
@@ -192,7 +192,7 @@ python3 -m unittest discover -s tests -t .    # 79 tests, under 0.1 s, zero toke
   <details open><summary>How do I reduce LLM API costs without losing quality?</summary><p>Measure instead of guessing. ladder starts every recurring task at a deliberately pessimistic floor model, trials a cheaper rung on 15% of dispatches, checks every result with a verifier from a different model family, and only promotes a cheaper model after 12 trials above the bar.</p></details>
   <details><summary>How is ladder different from an LLM router?</summary><p>Most routers predict per-query difficulty. ladder does not: it learns per capability (a recurring class of work) from counted, externally verified outcomes, and it never promotes a model because the model said it was confident.</p></details>
   <details><summary>Why does the API surface matter more than the model?</summary><p>In ladder's measurements the same model cost about 250 times more through a coding-agent CLI than through a plain HTTP endpoint, because the CLI adds about 22,800 tokens of harness to every call. ladder treats a tier as a surface and model pair.</p></details>
-  <details><summary>What does it take to try ladder?</summary><p>Python 3.11 or later and nothing else: ladder uses only the standard library. The mock dispatcher runs the full pipeline for free, and the 79 tests run in under a tenth of a second without network access or tokens.</p></details>
+  <details><summary>What does it take to try ladder?</summary><p>Python 3.11 or later and nothing else: ladder uses only the standard library. The mock dispatcher runs the full pipeline for free, and the test suite runs in under a second without network access or tokens.</p></details>
   <details><summary>Who built ladder?</summary><p>ladder is built and maintained by <a href="https://iamamitkumar.dev">Amit Kumar</a> (<a href="https://x.com/growthperclick">@growthperclick</a>), a founder and AI engineer who builds open tooling that makes AI coding agents trustworthy and affordable.</p></details>
 
   <h2>About the author</h2>
