@@ -230,7 +230,6 @@ def cmd_run(args) -> int:
         gate_level=gate,
         weights=launch.weights, seed=args.seed,
         dispatcher_kwargs=kwargs,
-        task_description=launch.question,
         risk_class=launch.risk_class,
     )
     print(f"\n{result.run_id}")

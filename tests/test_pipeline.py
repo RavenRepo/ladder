@@ -1710,6 +1710,58 @@ class TestSubscriptionSurfaces(unittest.TestCase):
 class TestRunLoop(unittest.TestCase):
     """`execute()` end to end, in a scratch workspace, with nothing real behind it."""
 
+    def test_both_verifiers_see_the_task_the_generator_saw(self):
+        """Gate 2 was sent the record alone, and gate 3 the launch's question
+        rather than the prompt the generator answered, so neither could tell
+        whether the record answered the task it was given."""
+        from runner import gate as gate_mod
+        verifier = _Replies(lambda work: Return(work, {"ok": True}, "", True))
+        with _scratch_workspace(live={"claude-cli", "opencode", "agy"}), \
+             unittest.mock.patch.object(dispatch_mod, "get", _Replies(_passing)), \
+             unittest.mock.patch.object(gate_mod, "for_tier", verifier):
+            result = _execute(lane="thick", floor_tier="cli-haiku-4.5",
+                              gate_level="full",
+                              prompt_for=lambda i: f"Read the module and explain {i}.")
+        self.assertEqual(result.passed, 1)
+        self.assertEqual([work.capability for work, _ in verifier.calls],
+                         ["gate:checkable", "gate:judgment"])
+        for work, prompt in verifier.calls:
+            self.assertIn("Read the module and explain alpha.", prompt,
+                          work.capability)
+
+    def test_a_record_about_another_instance_fails_gate_1(self):
+        """`record["instance"]` was never compared with the work's instance,
+        so a well-evidenced answer about some other item passed. Whitespace
+        is normalised: a re-wrapped instance is the same instance."""
+        def record(instance):
+            return Return(Work("c", "a  b\nc", "p", "haiku-4.5"),
+                          {"capability": "c", "instance": instance,
+                           "claims": [{"statement": "s",
+                                       "evidence": "https://a.example/x"}]},
+                          "", True)
+        self.assertFalse(run_gate(record("something else")).ok)
+        self.assertFalse(run_gate(record(None)).ok)
+        self.assertTrue(run_gate(record("a b c")).ok)
+
+    def test_a_thin_lane_verifier_is_not_asked_whether_a_path_exists(self):
+        """Thin-lane verifiers have no repo and no tools. Asked whether each
+        cited `path:line` exists, they reject honest locators they cannot
+        open, filed against the generator. With the repo, gate 2 still checks
+        existence."""
+        from runner import gate as gate_mod
+        def prompt_for(generator, available=None):
+            verifier = _Replies(lambda work: Return(work, {"ok": True}, "", True))
+            with unittest.mock.patch.object(gate_mod, "for_tier", verifier):
+                ModelVerifier(CHECKABLE, available=available)(
+                    Return(Work("c", "i", "p", generator), {}, "", True))
+            (_, prompt), = verifier.calls
+            return prompt
+        thin = prompt_for("haiku-4.5")
+        thick = prompt_for("cli-opus-4.5", available={"claude-cli", "opencode"})
+        self.assertNotIn("does not exist", thin)
+        self.assertIn("cannot open", thin)
+        self.assertIn("does not exist", thick)
+
     def test_a_mock_run_never_calls_a_real_verifier(self):
         """`--dispatch mock` built a ModelVerifier from the gate level alone, so
         a mock run at `checkable` or `full` started real, paid verifiers while

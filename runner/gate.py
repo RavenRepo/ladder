@@ -285,27 +285,45 @@ def check_no_fake_completion(record: dict, artifact_text: str | None = None) -> 
 
 CHECKABLE_PROMPT = """You are gate 2 of 4. You check MECHANICALLY CONFIRMABLE facts only.
 
-You did not write this record and you must not improve it. Your only question:
-for each claim, does the cited evidence exist and does it actually support the
-statement as written?
+You did not write this record and you must not improve it. {question}
 
 DO NOT judge whether the approach is good, whether the reasoning is sound, or
 whether you would have done it differently. That is gate 3's job and you will
 be wrong about it.
 
-Reject a claim when:
-  - the evidence line points at something that does not exist
-  - the evidence exists but does not support the statement
-  - the statement asserts more than the evidence shows
-
 Return exactly this JSON and nothing else:
 {"ok": true|false, "reasons": ["one line per rejected claim"]}
+
+THE TASK THAT WAS ASKED:
+{task}
 
 THE RECORD:
 """
 
+# Gate 2's question for a verifier that holds the repo and can open a locator.
+CHECK_WITH_REPO = """Your only question:
+for each claim, does the cited evidence exist and does it actually support the
+statement as written?
+
+Reject a claim when:
+  - the evidence line points at something that does not exist
+  - the evidence exists but does not support the statement
+  - the statement asserts more than the evidence shows"""
+
+# The thin lane's verifiers have no repo and no tools. Asked whether a
+# `path:line` exists, they could only guess, and an honest locator they cannot
+# open would be rejected as a quality failure of the generator.
+CHECK_WITHOUT_REPO = """You have no repository and no tools,
+so you cannot open a cited file, line or url, and you must not reject a claim
+for that. Your only question: for each claim, does the evidence, as cited or
+quoted, support the statement as written, given the task below?
+
+Reject a claim when:
+  - the evidence does not support the statement
+  - the statement asserts more than the evidence shows"""
+
 JUDGMENT_PROMPT = """You are gate 3 of 4. Gates 1 and 2 already passed: the shape is
-valid and every claim's evidence exists and supports it.
+valid and gate 2 found every claim supported by its evidence.
 
 Your question is the one a cheap check cannot answer: is this RIGHT? Is the
 reasoning sound, is the evidence thin for what is being concluded, was the
@@ -437,12 +455,14 @@ class ModelVerifier:
                                   False, None, unverified=True)
 
         if self.stage == CHECKABLE:
-            prompt = CHECKABLE_PROMPT + json.dumps(ret.record, indent=2)
+            prompt = CHECKABLE_PROMPT.replace(
+                "{question}", CHECK_WITHOUT_REPO if BY_NAME[tier].lane == "thin"
+                else CHECK_WITH_REPO)
         else:
-            prompt = (JUDGMENT_PROMPT
-                      .replace("{constraints}", constraints or "(none)")
-                      .replace("{task}", task or "(not supplied)")
-                      + json.dumps(ret.record, indent=2))
+            prompt = JUDGMENT_PROMPT.replace("{constraints}", constraints or "(none)")
+        # The task last, so nothing in its text is read as a placeholder.
+        prompt = (prompt.replace("{task}", task or "(not supplied)")
+                  + json.dumps(ret.record, indent=2))
 
         probe = Work(capability=f"gate:{self.stage}", instance=ret.work.instance,
                      prompt="", tier=tier,
@@ -520,8 +540,9 @@ def run_gate(ret: Return, *, checkable=None, judgment=None,
              source_text: str | None = None) -> Verdict:
     """Run the stages in cost order and stop at the first rejection.
 
-    `source_text` is whatever material the task supplied, so gate 1 can check
-    quoted evidence against it for free.
+    `source_text` is the instance text, so gate 1 can check quoted evidence
+    against it for free. `task` is the prompt the generator was given; both
+    verifiers see it.
     """
     if ret.transport_error:
         return Verdict(ret, SCRIPT, False, [ret.error or "transport failure"], True)
@@ -531,6 +552,14 @@ def run_gate(ret: Return, *, checkable=None, judgment=None,
         return Verdict(ret, SCRIPT, False, [ret.error or "no record in the reply"], False)
 
     errors = check_shape(ret.record, source_text=source_text)
+    claimed = ret.record.get("instance")
+    if "instance" in ret.record and not (
+            isinstance(claimed, str)
+            and claimed.split() == ret.work.instance.split()):
+        # A record about some other instance is not an answer to this one,
+        # however well its evidence holds up.
+        errors.append(f"record instance {str(claimed)[:60]!r} is not the "
+                      f"instance this work was dispatched for")
     if errors:
         return Verdict(ret, SCRIPT, False, errors, True)
 

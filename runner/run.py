@@ -76,7 +76,6 @@ def execute(*, name: str, capability: str, lane: str, floor_tier: str,
             dispatcher_name: str | None = None, gate_level: str = "script",
             weights: dict | None = None, seed: int | None = None,
             dispatcher_kwargs: dict | None = None,
-            task_description: str = "",
             risk_class: str = "reversible") -> RunResult:
     """Run one capability across a set of instances.
 
@@ -189,8 +188,10 @@ def execute(*, name: str, capability: str, lane: str, floor_tier: str,
                 if ret.work.exploring:
                     result.explored += 1
 
+                # Verifiers see the task exactly as the generator saw it.
                 verdict = run_gate(ret, checkable=checkable, judgment=judgment,
-                                   constraints=constraints, task=task_description,
+                                   constraints=constraints,
+                                   task=prompt_for(ret.work.instance),
                                    source_text=ret.work.instance)
                 # Verifier calls spend too (invariant 6), and with gate 3 now
                 # reachable in the thick lane they can be most of a run's bill.
