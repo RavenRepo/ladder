@@ -180,7 +180,7 @@ This distinction is the most important one in the codebase. They go to
 |---|---|---|---|---|
 | `pass` | cleared every stage | — | counts as success | no |
 | `quality` | real answer, failed a gate | yes, **with the reason**, one rung up | **yes** | after 2 attempts |
-| `transport` | never answered (timeout, 401, 429, 502) | yes, **clean** | **no** | never |
+| `transport` | never answered (timeout, 401, 429, 502), or another family answered for the rung | yes, **clean** | **no** | never |
 | `malformed` | answered, but not in the schema | no | **yes** | no |
 | `deferred` | passed, but said it wasn't confident | escalates a rung, **free** | **no** | only at the top |
 | `unverified` | no admissible verifier could judge it | no | **no** | **straight away** |

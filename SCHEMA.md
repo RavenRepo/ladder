@@ -202,7 +202,7 @@ that is not actionable does not get read.
 
 | Class | What it is | What happens |
 |---|---|---|
-| `transport` | the agent never answered: timeout, non-zero exit, 401, 429, CLI missing | retried **without** a reason — there is nothing to correct. Kept **out of the pass-rate tally**. Never goes to the human queue. |
+| `transport` | the agent never answered: timeout, non-zero exit, 401, 429, CLI missing. Or the surface answered from another model family than the rung asked for, which opencode can do: it is no evidence about that rung | retried **without** a reason — there is nothing to correct. Kept **out of the pass-rate tally**. Never goes to the human queue. |
 | `deferred` | the agent passed every gate but reported confidence below `LOW_CONFIDENCE` | escalated one rung, **without** consuming a retry — the answer was honest, not wrong. Kept **out of the pass-rate tally**. Reaches the human queue only at the top of the ladder. |
 | `malformed` | it answered, but not in the schema: prose, an apology, no JSON | logged, dropped, not retried. **Counts against the rate** — a model that cannot hold the schema is unfit for the rung. |
 | `quality` | a real return that fails shape, threshold, or a verifier | retried **with the reason appended**, escalated one rung, and to `needs-human.md` at the retry cap. Counts against the rate. |

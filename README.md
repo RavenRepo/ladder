@@ -96,7 +96,7 @@ explore cheaper rung --> dispatch --> gate verdict --> record outcome --> promot
 |---|---|---|
 | **passed** | cleared every gate stage | recorded, counts toward promotion |
 | **quality failed** | real return, failed a gate | retried with the reason, one rung up; to human queue at retry cap |
-| **transport failed** | never answered (timeout, 401, 502) | retried clean; **excluded from pass rate** |
+| **transport failed** | never answered (timeout, 401, 502), or answered from another model family than the rung asked for | retried clean; **excluded from pass rate** |
 | **malformed** | answered, not in the schema | logged, dropped, counts against the rung |
 | **deferred** | passed but confidence < 0.5 | escalated one rung without consuming a retry; to human queue at the top of the ladder; excluded from pass rate |
 | **unverified** | no admissible verifier could judge it: no gate 2 verifier, gate 3 refused, an inadmissible verifier, or a malformed verdict | not retried; straight to the human queue; **excluded from pass rate** |
@@ -249,6 +249,8 @@ The thick lane has four surfaces, all CLIs billed as subscription quota, with tw
 - **Self-reported confidence is one-directional.** Low confidence escalates; high confidence grants nothing. Verbalized confidence is biased toward overconfidence (see `docs/principles.md` section 5).
 - **Gate 3 refuses rather than using a weaker judge.** In the thin lane, `opus-5` and `opus-4.5` work has no peer-or-stronger GPT judge, so under `gate: full` it is filed unverified and goes to a human. In the thick lane the same happens to `cli-opus-4.5` and `cli-sonnet-4.5` work when agy is dead.
 - **The cross-family rule can't be checked on `agy` verdicts.** agy doesn't report which model answered. If it fell back to a Claude model, Claude would judge Claude's work and nothing here would notice. Re-probe after any agy update.
+- **opencode doesn't always say which model answered.** A rung's model is pinned with `-m`, so an answer is accepted when the session export names no model or opencode reports no session, but its family goes unchecked. The run record notes every such return.
+- **A copilot verdict counts only from a model of a known family.** Its router picks the model per call. When the id it reports names no family ladder knows, the verdict is refused and the work goes to a human as unverified.
 - **Down-routing is riskier in the thick lane.** Multi-step failures compound; raise `floor_tier` there.
 - **Thick-lane `gate: full` depends on `agy`.** It is the only non-Claude rung seated at rank 0, so with agy dead, gate 3 for `cli-opus-4.5` and `cli-sonnet-4.5` refuses -- the linter catches it. Its rank is declared, not measured.
 - **Expect the boring end of the savings range.** RouteLLM's 3.66x is measured against a random router at equal quality, not against always calling the strong model. Across 400K instances and 33 models, several published routers [fail to beat Best-Single-Model](https://arxiv.org/abs/2601.07206) (arXiv:2601.07206), and Random is competitive on math and code (arXiv:2504.07113). This workspace gates on verifiable evidence, so assume the low end. The reason to run it is that the run record answers the question for *your* workload.

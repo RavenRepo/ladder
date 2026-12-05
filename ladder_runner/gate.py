@@ -94,7 +94,7 @@ class Verdict:
             # punish an honest signal and train the next model to overclaim,
             # which is the one thing this gate cannot detect.
             return "deferred"
-        if self.ret.transport_error or self.verifier_transport:
+        if self.ret.transport_error or self.ret.inadmissible or self.verifier_transport:
             # Either end of the exchange failing to answer is a transport
             # failure. When it is the verifier, the record itself was never
             # judged, so counting it against the generator's rung would depress
@@ -102,7 +102,9 @@ class Verdict:
             # reason that has nothing to do with capability — the thing
             # AGENTS.md invariant 3 exists to forbid. `ModelVerifier` has said
             # so in a comment since it was written; this is the field that lets
-            # it be true.
+            # it be true. A generator answer from another rung than the one
+            # dispatched (`inadmissible`) is filed here too: the surface did not
+            # deliver what was asked for, so it is no evidence about that rung.
             return "transport"
         if self.unverified:
             # Not the generator's failure, so it stays out of the pass rate
@@ -565,7 +567,7 @@ def run_gate(ret: Return, *, checkable=None, judgment=None,
     against it for free. `task` is the prompt the generator was given; both
     verifiers see it.
     """
-    if ret.transport_error:
+    if ret.transport_error or ret.inadmissible:
         return Verdict(ret, SCRIPT, False, [ret.error or "transport failure"], True)
     if ret.record is None:
         # It answered, but not in the schema. Not retried: there is no

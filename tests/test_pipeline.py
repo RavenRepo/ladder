@@ -481,7 +481,7 @@ class TestCopilotSurface(unittest.TestCase):
         import json
         rows = [
             {"type": "assistant.message",
-             "data": {"model": "mai-code-1.1-flash", "content": '{"a": 1}'}},
+             "data": {"model": "gpt-5.6-luna", "content": '{"a": 1}'}},
             {"type": "result", "exitCode": 0, "usage": {"premiumRequests": 1}},
         ]
         ret = self._run("\n".join(json.dumps(r) for r in rows))
@@ -494,9 +494,10 @@ class TestCopilotSurface(unittest.TestCase):
         import json
         rows = [
             {"type": "assistant.message",
-             "data": {"model": "m", "content": 'let me check {"wrong": true}'}},
+             "data": {"model": "gpt-5.6-luna",
+                      "content": 'let me check {"wrong": true}'}},
             {"type": "assistant.message",
-             "data": {"model": "m", "content": '{"right": true}'}},
+             "data": {"model": "gpt-5.6-luna", "content": '{"right": true}'}},
             {"type": "result", "exitCode": 0, "usage": {"premiumRequests": 1}},
         ]
         ret = self._run("\n".join(json.dumps(r) for r in rows))
@@ -575,13 +576,17 @@ class TestCopilotSurface(unittest.TestCase):
         self.assertEqual(
             dispatch_mod._session_input_tokens({"lastCallInputTokens": 400}), 400)
 
-    def test_a_model_the_workspace_has_never_heard_of_is_still_accepted(self):
+    def test_a_model_whose_family_cannot_be_read_is_refused(self):
         """The router names models this ladder does not list — the first live
-        dispatch came back from 'mai-code-1.1-flash'. Refusing every unknown id
-        would make the surface unusable; the property that must hold is that it
-        is not Claude."""
+        dispatch came back from 'mai-code-1.1-flash'. Such an id was accepted
+        as "not Claude", but nothing shows it is not the family being checked,
+        so the verdict is inadmissible and the work goes to a person. A model
+        whose family is on file is still accepted."""
         ret = self._run(self._events(model="mai-code-1.1-flash"))
-        self.assertTrue(ret.ok, ret.error)
+        self.assertFalse(ret.ok)
+        self.assertTrue(ret.inadmissible)
+        self.assertIn("mai-code-1.1-flash", ret.error)
+        self.assertTrue(self._run(self._events(model="gpt-5.6-luna")).ok)
 
     def test_the_copilot_rung_can_never_serve_gate_3(self):
         """Its model is decided per dispatch by someone else's router. Gate 3
@@ -1711,6 +1716,35 @@ class TestSubscriptionSurfaces(unittest.TestCase):
         self.assertTrue(ret.inadmissible)
         self.assertFalse(ret.transport_error)
         self.assertIn("claude-haiku-5-5", ret.error)
+
+    def test_a_substituted_generator_answer_is_transport_not_the_rungs_failure(self):
+        """The refused answer has no record, so gate 1 filed it `malformed`:
+        a family the rung never asked for was counted against its pass rate,
+        and never retried."""
+        substituted = _Replies(lambda work: Return(
+            work, None, "", False, "opencode answered from 'claude-haiku-5-5'",
+            inadmissible=True))
+        with _scratch_workspace(live={"opencode"}), \
+             unittest.mock.patch.object(dispatch_mod, "get", substituted):
+            result = _execute(lane="thick", floor_tier="oc-deepseek-v4-pro")
+            verdicts = {o.verdict for o in policy_mod.load()}
+        self.assertEqual((result.transport_failed, result.malformed), (2, 0))
+        self.assertEqual(len(substituted.calls), 2, "it was not retried")
+        self.assertEqual(verdicts, {"transport"})
+
+    def test_an_opencode_answer_without_a_model_id_is_accepted_but_noted(self):
+        """The model is pinned, so a missing id is accepted, but the family
+        check did not run. An export without a model, or a stream without a
+        session, said nothing about it in the run record."""
+        no_session = json.dumps({"type": "text", "part": {"text": '{"a": 1}'}})
+        for name, stdout, export in (
+                ("no model", self._stream(['{"a": 1}']),
+                 {"info": {"cost": 0.0002, "tokens": {"input": 6}}}),
+                ("no session", no_session, self._export())):
+            ret, _ = self._opencode(stdout, export)
+            self.assertTrue(ret.ok, name)
+            self.assertIn("model unknown", ret.error or "", name)
+            self.assertIsNone(ret.model, name)
 
     def test_opencode_narration_is_not_the_record(self):
         """Text from a step that ended in a tool call is narration; the record

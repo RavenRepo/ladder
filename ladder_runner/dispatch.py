@@ -98,11 +98,13 @@ class Return:
     # filed next to work that failed on its merits.
     transport_error: bool = False
     # True when the dispatch SUCCEEDED but the rung that answered is not one
-    # this work may be recorded against — today, a verifier surface that routed
-    # to the generator's own model family. Distinct from `transport_error`
-    # because it is deterministic: retrying reproduces it, spends the surface's
-    # quota again and answers nothing. It must reach a person, the way gate 3's
-    # refusal does, rather than being retried clean and filed as noise.
+    # this work may be recorded against: a verifier surface that routed to the
+    # generator's own family or to one it cannot name, or opencode answering
+    # from another family than the rung it was asked for. On a verifier it is
+    # deterministic, so retrying would spend the surface's quota again for the
+    # same refusal; it reaches a person, the way gate 3's refusal does. On a
+    # generator the surface did not deliver the rung that was asked for, so
+    # the gate files it as transport: out of that rung's pass rate, and retried.
     inadmissible: bool = False
     # The model that answered, as the surface reported it. None when it did
     # not say: agy never does, and opencode cannot when its export fails.
@@ -170,9 +172,10 @@ def _is_claude_family(model: str) -> bool:
     """Whether copilot's router handed back an Anthropic model.
 
     Matched on the id rather than a lookup table, because the router may name a
-    model this workspace has never heard of and the safe default for an unknown
-    id is "not Claude, but check the run record". Anthropic ids have carried
-    `claude` in them on every surface probed here.
+    model this workspace has never heard of. Anthropic ids have carried
+    `claude` in them on every surface probed here. An id that names no family
+    on file is refused separately, by `family_of`, since nothing shows it is
+    not the family being checked.
     """
     return "claude" in (model or "").lower()
 
@@ -533,9 +536,10 @@ class CopilotDispatcher:
     verification, which is the one thing `counter_family()` exists to prevent,
     and it would report success while doing it.
 
-    The check fails CLOSED. A return whose model cannot be determined is
-    refused rather than accepted, because "we could not tell" and "it was fine"
-    must not be the same outcome for the guard that holds up this whole rung.
+    The check fails CLOSED. A return whose model cannot be determined, or whose
+    id names no family on file, is refused rather than accepted, because "we
+    could not tell" and "it was fine" must not be the same outcome for the
+    guard that holds up this whole rung.
 
     **Failures are read from the event stream, not grepped out of the blob.**
     Copilot writes its answer, its MCP server instructions and its errors to
@@ -631,9 +635,9 @@ class CopilotDispatcher:
         # work being checked is refused too: the thick lane now generates on
         # DeepSeek, GLM and Qwen, and the router reaches GPT, so the day a GPT
         # rung generates, "not Claude" stops being the whole of "not the same".
-        same = (work.checking_family is not None
-                and family_of(answered or "") == work.checking_family)
-        if not answered or _is_claude_family(answered) or same:
+        family = family_of(answered or "")
+        same = work.checking_family is not None and family == work.checking_family
+        if not answered or family is None or _is_claude_family(answered) or same:
             # Fails closed on BOTH branches, and they are one branch on
             # purpose. This rung is admissible as a thick-lane verifier for
             # exactly one reason: it is not the family it is checking. A return
@@ -643,6 +647,9 @@ class CopilotDispatcher:
             # the entire gate no-ops the moment an event is missing.
             if not answered:
                 why = "copilot did not report which model answered"
+            elif family is None:
+                why = (f"copilot routed to {answered!r}, which names no model "
+                       f"family on file")
             elif same:
                 why = (f"copilot routed to {answered!r}, the same family as "
                        f"the work it was checking")
@@ -650,8 +657,9 @@ class CopilotDispatcher:
                 why = f"copilot routed to {answered!r}, which is Claude family"
             return Return(work, None, proc.stdout, False,
                           f"{why}. This rung is admissible as a cross-family "
-                          f"verifier only while neither is true, so the return "
-                          f"is refused rather than counted as a check.",
+                          f"verifier only when the model that answered is known "
+                          f"to be of another family, so the return is refused "
+                          f"rather than counted as a check.",
                           seconds, cost, tokens_in, inadmissible=True,
                           model=answered)
 
@@ -917,7 +925,9 @@ class OpencodeDispatcher:
         # The model is pinned, so an unreadable id is NOT refused the way
         # copilot's is: there, the router chose and the id is the only evidence
         # of what answered; here we chose. A READABLE id of the wrong family is
-        # refused, because that is a substitution and nothing else explains it.
+        # refused, because that is a substitution and nothing else explains it;
+        # the gate files it as transport, not against the rung that was asked
+        # for and never answered.
         model = info.get("model")
         answered = model.get("id") if isinstance(model, dict) else None
         answered = answered if isinstance(answered, str) else None
@@ -929,6 +939,14 @@ class OpencodeDispatcher:
                           f"work under another's name.",
                           seconds, cost, tokens_in, inadmissible=True,
                           model=answered)
+        if answered is None and not unknown:
+            # Accepted, but never silently: with no id, the family check above
+            # did not run, and the run record has to say so.
+            unknown = (" (spend unknown, model unknown: opencode reported no "
+                       "session, so the answering model's family was not checked)"
+                       if not session else
+                       " (model unknown: the session export named no model, so "
+                       "the answering model's family was not checked)")
 
         record = extract_json(text)
         if record is None:
