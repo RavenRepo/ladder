@@ -17,7 +17,7 @@ Everything runs on the expensive model because nobody knows which tasks need it.
 
 LLM routing today is either a fixed config ("always use GPT-4") or a learned router that predicts query difficulty. The fixed config overspends. The learned routers -- across 400K instances and 33 models -- frequently [fail to beat Best-Single-Model](https://arxiv.org/abs/2601.07206), and the safe down-routing ceiling may be [~20% of queries](https://arxiv.org/abs/2404.14618). Per-query difficulty estimation itself [converges far below oracle](https://arxiv.org/abs/2606.07587) because routers learn global trends rather than query-specific signal.
 
-`ladder` takes a different approach: **don't predict difficulty -- measure it.** Run work at your declared floor, explore cheaper rungs on a fraction of dispatches, gate every return with a cross-family verifier, and let counted pass rates drive promotion. The unit of learning is the *capability* (a recurring class of work), not the individual query, because that is where the signal actually lives.
+`ladder` takes a different approach: **don't predict difficulty -- measure it.** Run work at your declared floor, explore cheaper rungs on a fraction of dispatches, gate every return (with a cross-family verifier under `gate: checkable` or `full`), and let counted pass rates drive promotion. The unit of learning is the *capability* (a recurring class of work), not the individual query, because that is where the signal actually lives.
 
 The run record answers the question for *your* workload. "The expensive rung was right all along" is a valid, cheaply obtained result.
 
@@ -237,7 +237,7 @@ The thick lane has four surfaces, all CLIs billed as subscription quota, with tw
 ## FAQ
 
 **How do I reduce LLM API costs without losing quality?**
-Measure instead of guessing. `ladder` starts every recurring task at a deliberately pessimistic floor model, trials a cheaper rung on 15% of dispatches, checks every result with a verifier from a different model family, and only promotes a cheaper model after 12 trials above the bar.
+Measure instead of guessing. `ladder` starts every recurring task at a deliberately pessimistic floor model, trials a cheaper rung on 15% of dispatches, checks every result, with a verifier from a different model family under `gate: checkable` or `full`, and only promotes a cheaper model after 12 trials above the bar.
 
 **How is `ladder` different from an LLM router?**
 Most routers predict per-query difficulty. `ladder` learns per capability (a recurring class of work) from counted, externally verified outcomes, and never promotes a model because the model said it was confident.

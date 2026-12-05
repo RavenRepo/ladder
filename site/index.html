@@ -80,7 +80,7 @@
           {
             "@type": "Question",
             "name": "How do I reduce LLM API costs without losing quality?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Measure instead of guessing. ladder starts every recurring task at a deliberately pessimistic floor model, trials a cheaper rung on 15% of dispatches, checks every result with a verifier from a different model family, and only promotes a cheaper model after 12 trials above the bar." }
+            "acceptedAnswer": { "@type": "Answer", "text": "Measure instead of guessing. ladder starts every recurring task at a deliberately pessimistic floor model, trials a cheaper rung on 15% of dispatches, checks every result, with a verifier from a different model family under gate: checkable or full, and only promotes a cheaper model after 12 trials above the bar." }
           },
           {
             "@type": "Question",
@@ -189,7 +189,7 @@ python3 -m unittest discover -s tests -t .    # the test suite: under a second, 
   </table>
 
   <h2>FAQ</h2>
-  <details open><summary>How do I reduce LLM API costs without losing quality?</summary><p>Measure instead of guessing. ladder starts every recurring task at a deliberately pessimistic floor model, trials a cheaper rung on 15% of dispatches, checks every result with a verifier from a different model family, and only promotes a cheaper model after 12 trials above the bar.</p></details>
+  <details open><summary>How do I reduce LLM API costs without losing quality?</summary><p>Measure instead of guessing. ladder starts every recurring task at a deliberately pessimistic floor model, trials a cheaper rung on 15% of dispatches, checks every result, with a verifier from a different model family under <code>gate: checkable</code> or <code>full</code>, and only promotes a cheaper model after 12 trials above the bar.</p></details>
   <details><summary>How is ladder different from an LLM router?</summary><p>Most routers predict per-query difficulty. ladder does not: it learns per capability (a recurring class of work) from counted, externally verified outcomes, and it never promotes a model because the model said it was confident.</p></details>
   <details><summary>Why does the API surface matter more than the model?</summary><p>In ladder's measurements the same model cost about 250 times more through a coding-agent CLI than through a plain HTTP endpoint, because the CLI adds about 22,800 tokens of harness to every call. ladder treats a tier as a surface and model pair.</p></details>
   <details><summary>What does it take to try ladder?</summary><p>Python 3.11 or later and nothing else: ladder uses only the standard library. The mock dispatcher runs the full pipeline for free, and the test suite runs in under a second without network access or tokens.</p></details>
