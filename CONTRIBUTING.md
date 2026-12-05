@@ -18,9 +18,10 @@ python3 -m unittest discover -s tests -t .   # 101 tests, <0.1s, free
 **Prerequisites:** Python 3.11+. Nothing else. No `pip install`, no build
 step, no dependencies outside the standard library.
 
-The mock dispatch exercises the full pipeline — tier selection, dispatch,
-gate, recording — without spending tokens or dollars. If the tests pass and
-the mock run completes, your checkout is healthy.
+The mock dispatch exercises the pipeline — tier selection, dispatch, gate 1,
+retries, recording — without spending tokens or dollars. It spends nothing at
+any gate level: gates 2 and 3 are skipped under mock, and the run record says
+so. If the tests pass and the mock run completes, your checkout is healthy.
 
 ---
 

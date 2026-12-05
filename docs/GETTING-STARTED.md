@@ -202,8 +202,10 @@ flipped twice.
 climb a rung and try again, carrying the reason they failed.
 
 The mock isn't a toy. It produces a deliberate defect rate plus a *stubborn*
-slice that never passes, so the gate, the retry ladder, the escalation and the
-human queue all get exercised for free. **Run the mock before every real run.**
+slice that never passes, so gate 1, the retry ladder, the escalation and the
+human queue all get exercised for free. Gates 2 and 3 are skipped under mock,
+whatever the launch's gate level, so a mock run never spends; the run record
+says so. **Run the mock before every real run.**
 
 Now read what it produced:
 
