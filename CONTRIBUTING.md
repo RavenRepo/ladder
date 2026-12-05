@@ -135,11 +135,16 @@ immediately.
 ### Add a surface
 
 1. Write a `probe_*()` function in `runner/substrate.py` that sends one real
-   request and returns health data.
+   request and returns health data, and record the surface's measured fixed
+   context in `MEASURED_CONTEXT_WEIGHT` there.
 2. Add it to `probe_all()`.
 3. Write a dispatcher class in `runner/dispatch.py` with a
    `run(works) -> [Return]` method, and register it in `DISPATCHERS`.
-4. Add tiers pointing at the new surface in `runner/tiers.py`.
+4. Add tiers pointing at the new surface in `runner/tiers.py`. Set each
+   tier's `billing` (`metered` or `subscription`), and if the surface serves
+   more than one model family, add it to `MULTI_FAMILY_SURFACES`.
+5. If the surface may generate work, add it to the `--dispatch` choices in
+   `ladder`. A verifier-only surface stays out of them.
 
 The `Return` contract is the only thing that matters: set
 `transport_error=True` when the model **never answered**, and leave

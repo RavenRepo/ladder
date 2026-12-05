@@ -228,11 +228,14 @@ the cross-family constraint keys on. Run the tests; the invariant tests sweep
 every rung, so a badly ranked addition fails immediately.
 
 ### Add a surface
-1. Write a `probe_*()` in `substrate.py` that sends one real request.
+1. Write a `probe_*()` in `substrate.py` that sends one real request, and
+   record the surface's fixed context in `MEASURED_CONTEXT_WEIGHT`.
 2. Add it to `probe_all()`.
 3. Write a dispatcher class in `dispatch.py` with a `run(works) -> [Return]`
    method, and register it in `DISPATCHERS`.
-4. Add tiers pointing at it.
+4. Add tiers pointing at it, each with its `billing`. A surface serving more
+   than one model family goes in `MULTI_FAMILY_SURFACES` in `tiers.py`.
+5. If it may generate work, add it to the `--dispatch` choices in `ladder`.
 
 The `Return` contract is the only thing that matters: set `transport_error=True`
 when the model **never answered**, and leave `record=None` when it answered
