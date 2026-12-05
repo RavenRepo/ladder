@@ -1613,6 +1613,22 @@ class TestSubscriptionSurfaces(unittest.TestCase):
             return dispatch_mod.ClaudeCliDispatcher()._one(
                 Work("c", "i", "p", "cli-haiku-4.5"), "p")
 
+    def test_claude_gets_a_fixed_tool_set_no_mcp_and_no_project_settings(self):
+        """`--allowed-tools` only decides which tools run without a prompt.
+        Configured MCP servers and the target repo's project settings and
+        hooks still loaded into an unattended `claude -p`."""
+        argv = dispatch_mod.ClaudeCliDispatcher()._command("p", "m")
+
+        def value(flag):
+            return argv[argv.index(flag) + 1]
+
+        self.assertEqual(value("--tools"),
+                         "Read,Glob,Grep,WebSearch,WebFetch,ToolSearch")
+        self.assertIn("--strict-mcp-config", argv)
+        self.assertNotIn("--mcp-config", argv)
+        self.assertEqual(value("--setting-sources"), "user")
+        self.assertEqual(value("--permission-prompts"), "none")
+
     def test_claude_spend_is_read_before_a_failed_exit_returns(self):
         """A non-zero exit returned before the envelope was read, so the
         dispatch's reported spend never reached the run record (invariant 6)."""

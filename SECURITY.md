@@ -16,12 +16,23 @@ Security concerns most likely to be in scope:
 ## Threat model
 
 - **The target repo is trusted.** Thick-lane CLIs run inside the repo under
-  work. Its own Claude Code project hooks and opencode plugins still run,
-  whatever tools ladder denies the model. Point ladder only at repos you
-  trust.
+  work. Its own opencode plugins still run, whatever tools ladder denies the
+  model. Point ladder only at repos you trust.
+- **`claude-cli` gets a fixed tool set, and loads only your user settings.**
+  `--tools` makes Read, Glob, Grep, WebSearch, WebFetch and ToolSearch the
+  only built-in tools; `--strict-mcp-config`, with no `--mcp-config`, loads
+  no MCP server; and `--setting-sources user` keeps the repo's project and
+  local settings, and the hooks in them, from loading. Hooks in your own user
+  settings still run. These flags need Claude Code 2.1.259 or later.
 - **`claude-cli` rungs can reach the web.** They have WebSearch and WebFetch
   allowed, so a prompt injection in the repo could make one send repo contents
   out. This is a known limit, and its fix is being decided.
+- **copilot runs with every tool allowed but two.** It needs
+  `--allow-all-tools` to run unattended. ladder denies its shell and write
+  tools, and the denials take precedence, but copilot can still load its
+  built-in GitHub MCP server and any MCP server configured for it, and ladder
+  can't restrict those. It runs only as a gate 2 verifier, inside the repo
+  under work.
 
 ## Reporting a Vulnerability
 

@@ -221,12 +221,12 @@ The thick lane has four surfaces, all CLIs billed as subscription quota, with tw
 
 | Surface | Families | Role | Fixed overhead |
 |---|---|---|---|
-| `claude-cli` (`claude -p`) | Claude | generates; may edit nothing (Bash/Edit/Write denied) | ~22,800 tokens |
+| `claude-cli` (`claude -p`) | Claude | generates with Read, Glob, Grep and web search only: no edits, no shell, no MCP servers, no project settings or hooks | ~22,800 tokens |
 | `opencode` (OpenCode Go) | DeepSeek, GLM, Qwen | generates read-only; gate 2 verifier; gate 3 judge for `cli-haiku-4.5` and opencode work | ~1,200–1,900 tokens |
 | `agy` (Antigravity) | Gemini | gate 3 judge only, run without the repo | ~14,500 tokens |
-| `copilot` | whatever its router picks | gate 2 verifier only; never gate 3 | ~15,700 tokens |
+| `copilot` | whatever its router picks | gate 2 verifier only; never gate 3. Shell and writes denied, but its MCP servers can't be restricted (see SECURITY.md) | ~15,700 tokens |
 
-`opencode` is forced read-only by a dedicated agent injected per dispatch on a private `--standalone` server. `agy` cannot be made read-only from its CLI, so it never generates and never sees the repo. `CLAUDE_CLI_BILLING` in `ladder_runner/tiers.py` says whether `claude -p` spends dollars (API key) or quota (subscription); run records report the two separately. They count copilot as subscription quota: its premium requests come from the plan's allowance, and its dollar figure is one request at the overage rate, as an API-equivalent price. agy reports no price, so its spend is reported as unknown.
+`claude-cli` needs Claude Code 2.1.259 or later, for `--permission-prompts`; its other flags are older. `opencode` is forced read-only by a dedicated agent injected per dispatch on a private `--standalone` server. `agy` cannot be made read-only from its CLI, so it never generates and never sees the repo. `CLAUDE_CLI_BILLING` in `ladder_runner/tiers.py` says whether `claude -p` spends dollars (API key) or quota (subscription); run records report the two separately. They count copilot as subscription quota: its premium requests come from the plan's allowance, and its dollar figure is one request at the overage rate, as an API-equivalent price. agy reports no price, so its spend is reported as unknown.
 
 ---
 

@@ -48,9 +48,10 @@ from .tiers import BY_NAME, Tier, family_of
 _FENCE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL)
 _BARE = re.compile(r"(\{.*\})", re.DOTALL)
 
-# Tools a thick-lane worker may hold. The deny list matters more than the allow
-# list: `--restricted` would look right and is wrong, because it strips WebFetch
-# and an allow list cannot put back what restricted mode removed.
+# Tools a thick-lane worker may hold, passed as `--tools` as well, which makes
+# them the whole built-in set. `--restricted` would look right and is wrong,
+# because it strips WebFetch and an allow list cannot put back what restricted
+# mode removed.
 THICK_ALLOWED = ["Read", "Glob", "Grep", "WebSearch", "WebFetch", "ToolSearch"]
 THICK_DENIED = ["Bash", "Edit", "Write", "NotebookEdit", "Agent", "Skill"]
 
@@ -353,10 +354,21 @@ class ClaudeCliDispatcher:
         self.cwd = cwd
 
     def _command(self, prompt: str, model: str) -> list[str]:
+        # Needs Claude Code 2.1.259 or later, the release that added
+        # --permission-prompts; the other flags here are older.
         return [
             "claude", "-p", prompt, "--output-format", "json", "--model", model,
+            # The built-in tools the session has at all. --allowed-tools only
+            # decides which tools run without a prompt.
+            "--tools", ",".join(THICK_ALLOWED),
             "--allowed-tools", *THICK_ALLOWED,
             "--disallowed-tools", *THICK_DENIED,
+            # No MCP server: none is passed with --mcp-config, and this ignores
+            # every one configured elsewhere.
+            "--strict-mcp-config",
+            # User settings only, so the target repo's project and local
+            # settings, and the hooks in them, do not load.
+            "--setting-sources", "user",
             # An unattended agent has no approval surface. The allow list above
             # is what keeps deny-everything from denying its own tools.
             "--permission-prompts", "none",
