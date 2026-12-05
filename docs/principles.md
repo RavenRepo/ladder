@@ -130,8 +130,8 @@ the note under *Node types* in [SCHEMA.md](../SCHEMA.md#node-types).
 
 ## 4. The substrate is a claim until you probe it
 
-`pi` advertises 41 models. `omp` advertises 58. `opencode` advertises 7 free
-ones. On probe, on the machine this was developed on:
+Two multi-provider agent CLIs advertised 41 and 58 models, and `opencode`
+advertised 7 free ones. On probe, on the machine this was developed on:
 
 > Your probe results will differ. The table below illustrates the *principle*
 > — that most advertised surfaces don't work — not a universal topology.
@@ -141,9 +141,9 @@ ones. On probe, on the machine this was developed on:
 | **kirocc** `127.0.0.1:3456` | **live** — 22 models, two families, no API key |
 | **`claude -p`** | **live** |
 | `codex exec` | 401, no credential |
-| `pi --provider opencode-go` | 401 `CreditsError`, insufficient balance |
-| `pi --provider kiro` | connection error — not pointed at the working proxy |
-| `omp --model google-antigravity/…` | 429 rate limited |
+| first multi-provider CLI, one provider | 401, no credit on the account |
+| first multi-provider CLI, another provider | connection error — not pointed at the working proxy |
+| second multi-provider CLI | 429 rate limited |
 | `opencode run` | no output in 120 s — later traced to stdin left open |
 
 Re-probed 2026-10-09, `opencode run` (OpenCode Go) and `agy` (Antigravity)
@@ -164,7 +164,8 @@ Two consequences, both load-bearing:
 
 1. **Availability is probed, never assumed** (`runner/substrate.py`), and the
    probe result is an artifact selection reads. "Dead" is a credential state,
-   not a property — the weekly probe is what will notice when a card gets paid.
+   not a property — the weekly probe is what will notice when a credential
+   starts working again.
 2. **Transport failure is a separate failure class from quality failure.** A
    timeout is retried *clean*; a gate rejection is retried *with the reason
    attached*. Telling an agent "your last attempt timed out" is noise that can
