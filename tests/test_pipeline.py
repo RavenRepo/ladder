@@ -1801,6 +1801,28 @@ class TestRunLoop(unittest.TestCase):
         self.assertEqual(result.dispatched, 8)
         self.assertIn("dispatch cap 8", result.stopped_because)
 
+    def test_every_dispatch_gets_its_own_return_file(self):
+        """Files were named by instance slug and attempt only, so instances
+        alike in their first 60 characters (or a deferred re-dispatch, which
+        keeps its attempt number) overwrote each other, and verifier returns
+        were never saved at all."""
+        import json
+        from runner import gate as gate_mod
+        twins = ["x" * 60 + "-a", "x" * 60 + "-b"]
+        verifier = _Replies(lambda work: Return(work, {"ok": True}, "", True))
+        with _scratch_workspace(live={"kirocc"}) as root, \
+             unittest.mock.patch.object(dispatch_mod, "get", _Replies(_passing)), \
+             unittest.mock.patch.object(gate_mod, "for_tier", verifier):
+            result = _execute(instances=twins, gate_level="checkable")
+            paths = sorted((root / "returns" / result.run_id).iterdir())
+            saved = [json.loads(path.read_text()) for path in paths]
+            names = [path.name for path in paths]
+        self.assertEqual(len(saved), 4, names)
+        self.assertEqual(sorted(r["role"] for r in saved),
+                         ["generator", "generator", "verifier", "verifier"])
+        self.assertEqual({r["instance"] for r in saved}, set(twins))
+        self.assertTrue(all("sonnet-5" in n or "gpt" in n for n in names), names)
+
     def test_both_verifiers_see_the_task_the_generator_saw(self):
         """Gate 2 was sent the record alone, and gate 3 the launch's question
         rather than the prompt the generator answered, so neither could tell

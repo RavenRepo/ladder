@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import dataclasses
 import datetime as dt
+import itertools
 import json
 import pathlib
 import random
@@ -114,6 +115,7 @@ def execute(*, name: str, capability: str, lane: str, floor_tier: str,
 
     outcomes = policy_mod.load()
     verdicts_for_queue = []
+    numbers = itertools.count(1)      # names each file in 10-returns/<run-id>/
     pending = [(instance, 1, None, None) for instance in instances]
 
     try:
@@ -182,7 +184,8 @@ def execute(*, name: str, capability: str, lane: str, floor_tier: str,
                 dispatcher = dispatch_mod.get(surface, **(dispatcher_kwargs or {}))
                 returns.extend(dispatcher.run(items))
 
-            _save_returns(RETURNS / run_id, returns)
+            for ret in returns:
+                _save_return(RETURNS / run_id, ret, next(numbers), "generator")
 
             for ret in returns:
                 result.dispatched += 1
@@ -202,6 +205,8 @@ def execute(*, name: str, capability: str, lane: str, floor_tier: str,
                     for spent in getattr(verifier, "drain", list)():
                         _charge(result, spent)
                         result.tokens_in += spent.tokens_in
+                        _save_return(RETURNS / run_id, spent, next(numbers),
+                                     "verifier")
                 outcome = Outcome(
                     capability=capability, tier=ret.work.tier,
                     verdict=("pass" if verdict.ok else verdict.failure_class),
@@ -329,24 +334,32 @@ def _charge(result: RunResult, ret) -> None:
         result.cost_usd += ret.cost_usd
 
 
-def _save_returns(directory: pathlib.Path, returns: list) -> None:
+def _save_return(directory: pathlib.Path, ret, number: int, role: str) -> None:
+    """One file per dispatch, generator or verifier.
+
+    Named by a counter and the tier as well as the instance: named by instance
+    and attempt alone, a deferred re-dispatch (which keeps its attempt number)
+    and two instances alike in their first 60 characters overwrote each other.
+    """
     directory.mkdir(parents=True, exist_ok=True)
-    for ret in returns:
-        slug = "".join(c if c.isalnum() or c in "-_" else "-"
-                       for c in ret.work.instance)[:60]
-        path = directory / f"{slug}-a{ret.work.attempt}.json"
-        path.write_text(json.dumps({
-            "instance": ret.work.instance,
-            "tier": ret.work.tier,
-            "attempt": ret.work.attempt,
-            "ok": ret.ok,
-            "error": ret.error,
-            "seconds": round(ret.seconds, 2),
-            "cost_usd": ret.cost_usd,
-            "tokens_in": ret.tokens_in,
-            "record": ret.record,
-            "raw": ret.raw[:4000],
-        }, indent=2) + "\n")
+    slug = "".join(c if c.isalnum() or c in "-_" else "-"
+                   for c in ret.work.instance)[:60]
+    name = f"{number:03d}-{role}-{ret.work.tier}-{slug}-a{ret.work.attempt}.json"
+    path = directory / name
+    path.write_text(json.dumps({
+        "role": role,
+        "capability": ret.work.capability,
+        "instance": ret.work.instance,
+        "tier": ret.work.tier,
+        "attempt": ret.work.attempt,
+        "ok": ret.ok,
+        "error": ret.error,
+        "seconds": round(ret.seconds, 2),
+        "cost_usd": ret.cost_usd,
+        "tokens_in": ret.tokens_in,
+        "record": ret.record,
+        "raw": ret.raw[:4000],
+    }, indent=2) + "\n")
 
 
 def write_record(result: RunResult, *, capability: str, lane: str,
