@@ -190,6 +190,11 @@ named after the defect it prevents. If your change touches `gate.py` or
 `policy.py`, say which section of `docs/principles.md` you read and why the
 invariants still hold.
 
+If you change a workflow, pin every action to a full commit SHA, with the
+version in a comment (`uses: actions/checkout@<sha> # v7.0.1`). A repository
+setting rejects unpinned actions, and allows only GitHub-owned actions and
+PyPA's PyPI publish action at one listed commit.
+
 ---
 
 ## Reporting issues
