@@ -10,7 +10,7 @@ reviewed.
 
 1. **read** — the capability, the instance, and the constraints block above.
 2. **work** — do the thing the task asks, and only that thing.
-3. **cite** — attach a locatable evidence line to every claim you make.
+3. **cite** — attach an evidence line to every claim you make.
 4. **self-check** — run the checklist below before returning.
 5. **return** — the return schema, nothing else.
 
@@ -18,9 +18,11 @@ reviewed.
 
 - A claim with no evidence line is not a claim. Drop it or flag it; never
   assert it.
-- Evidence must be **locatable by someone who is not you**: a URL, a
-  `path#Lnn`, or a `path:nn`. "Based on the code" is not evidence, and it is
-  rejected by a script before a verifier ever sees it.
+- Evidence must be **checkable by someone who is not you**. It is one of two
+  things: a locator written as one token with no spaces (a URL, a `path#Lnn`,
+  or a `path:nn`), or a verbatim quotation of at least 8 characters copied
+  from the instance text. "Based on the code" is neither, and a script rejects
+  it before a verifier ever sees it.
 - Answer the question that was asked. A better question you noticed goes in
   `notes`, not in place of the answer.
 - If the instance is ambiguous, return it **flagged**, do not guess. A guess
@@ -30,7 +32,8 @@ reviewed.
 
 ## SELF-CHECK (before returning)
 
-- [ ] every claim has a `statement` and a locatable `evidence` line
+- [ ] every claim has a `statement` and an `evidence` line that is a locator
+      or a verbatim quotation from the instance text
 - [ ] no claim asserts more than its evidence shows
 - [ ] the output is the schema and nothing else: no preamble, no explanation,
       no markdown outside the JSON

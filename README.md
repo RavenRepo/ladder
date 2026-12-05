@@ -63,7 +63,7 @@ A tier is a *(surface, model)* pair, not a model. `haiku-4.5` and `cli-haiku-4.5
 
 Every return is judged by something outside the model that produced it. The gate has three stages, run cheapest-first:
 
-1. **script** (free) -- structural checks, evidence validation against the prompt
+1. **script** (free) -- structural checks, evidence validation against the instance text
 2. **checkable** -- a cheap model from a *different* family verifies claims
 3. **judgment** -- a peer-or-stronger model from a *different* family judges quality
 

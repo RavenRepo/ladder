@@ -113,11 +113,11 @@ A claim without evidence is not a claim. It gets rejected for free.
 
 | Kind | Looks like | How it's checked |
 |---|---|---|
-| **locator** | `https://…`, `src/a.py#L42`, `src/a.py:17` | shape now, existence at gate 2 |
-| **quotation** | verbatim text from what the prompt supplied | matched against the source text, **free** |
+| **locator** | one token with no spaces: `https://…`, `src/a.py#L42`, `src/a.py:17` | shape now, existence at gate 2 |
+| **quotation** | at least 8 characters, copied verbatim from the instance text | matched against the instance text, **free** |
 
-A quotation that isn't actually in the source is a **fabricated citation** and
-is caught by a regex — no model call needed.
+A quotation that isn't in the instance text is a **fabricated citation**, and
+gate 1 catches it with a string match — no model call needed.
 
 ---
 
@@ -136,7 +136,7 @@ Four stages, cheapest first:
 
 | # | Stage | What it checks | Cost |
 |---|---|---|---|
-| 1 | `script` | shape, evidence present and locatable, no placeholder markers | **free** |
+| 1 | `script` | shape, evidence present and either a locator or a quotation found in the instance text, no placeholder markers | **free** |
 | 2 | `checkable` | does the cited evidence exist and support the claim? | one cheap call |
 | 3 | `judgment` | is this actually *right*? | one strong call |
 | 4 | `human` | whatever failed twice | your five minutes |
