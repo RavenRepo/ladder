@@ -1408,9 +1408,11 @@ class TestSubscriptionSurfaces(unittest.TestCase):
         """`opencode run` with stdin inherited from a non-terminal parent waits
         on it and never answers. That is a timeout, filed as transport and
         excluded from the pass rate: the surface looks dead, not wrong — which
-        is how it was recorded in docs/principles.md §4."""
+        is how it was recorded in docs/principles.md §4. The probes run the
+        same CLIs, and three of them inherited stdin."""
         import json, subprocess
         from unittest import mock
+        from runner import substrate
         calls = []
 
         def fake_run(argv, **kwargs):
@@ -1430,10 +1432,51 @@ class TestSubscriptionSurfaces(unittest.TestCase):
                 Work("c", "i", "p", "cli-haiku-4.5"), "p")
             dispatch_mod.CopilotDispatcher()._one(
                 Work("c", "i", "p", "copilot-auto"), "p")
-        self.assertEqual({binary for binary, _ in calls},
+            dispatched, calls[:] = list(calls), []
+            substrate.probe_claude_cli()
+            substrate.probe_copilot()
+            substrate.probe_agy()
+            substrate.probe_opencode()
+            substrate.probe_cli("codex", ["codex", "exec", "Say OK"],
+                                "thick", [], 0)
+        self.assertEqual({binary for binary, _ in dispatched},
                          {"agy", "opencode", "claude", "copilot"})
-        for binary, stdin in calls:
+        self.assertEqual({binary for binary, _ in calls},
+                         {"agy", "opencode", "claude", "copilot", "codex"})
+        for binary, stdin in dispatched + calls:
             self.assertEqual(stdin, subprocess.DEVNULL, binary)
+
+    def test_an_unexpected_reply_does_not_crash_the_probe(self):
+        """`probe_claude_cli` raised on `[]`, `probe_opencode` on a null text
+        part, `probe_copilot` on a result whose data is a list, and
+        `probe_kirocc` on a catalog or reply of the wrong shape. One bad
+        surface took `ladder probe` down and lost every surface's result."""
+        import json
+        from unittest import mock
+        from runner import substrate
+
+        def probe_with(stdout, probe):
+            with mock.patch.object(dispatch_mod.shutil, "which", return_value="/x"), \
+                 mock.patch.object(dispatch_mod.subprocess, "run",
+                                   return_value=self._proc(stdout)):
+                return probe()
+
+        surfaces = [
+            probe_with("[]", substrate.probe_claude_cli),
+            probe_with(json.dumps({"type": "text", "part": {"text": None}}),
+                       substrate.probe_opencode),
+            probe_with(json.dumps({"type": "result", "data": [1]}),
+                       substrate.probe_copilot),
+        ]
+        for catalog, reply in (([], None),
+                               ({"data": [{"id": "claude-haiku-4.5"}]},
+                                {"content": [{"text": None}]})):
+            with mock.patch.object(substrate, "_http_json",
+                                   side_effect=[catalog, reply]):
+                surfaces.append(substrate.probe_kirocc())
+        for surface in surfaces:
+            self.assertFalse(surface.available, surface.name)
+            self.assertTrue(surface.detail, surface.name)
 
     # --- claude -p -----------------------------------------------------------
 

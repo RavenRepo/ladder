@@ -40,7 +40,6 @@ import shutil
 import subprocess
 import tempfile
 import time
-import urllib.error
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -206,7 +205,9 @@ def probe_kirocc(timeout: int = 30) -> Surface:
         catalog = _http_json(f"{KIROCC_BASE}/v1/models", None,
                              {"content-type": "application/json"}, timeout)
         surface.models = [m["id"] for m in catalog.get("data", [])]
-    except (urllib.error.URLError, OSError, ValueError, KeyError) as exc:
+    except Exception as exc:                                  # noqa: BLE001
+        # A catalog of the wrong shape included: a probe that raises takes
+        # `ladder probe` down, and every other surface's answer with it.
         surface.detail = f"catalog unreachable: {type(exc).__name__}: {exc}"
         return surface
 
@@ -227,12 +228,12 @@ def probe_kirocc(timeout: int = 30) -> Surface:
              "X-Claude-Code-Session-Id": "ladder-probe"},
             timeout,
         )
-    except (urllib.error.URLError, OSError, ValueError) as exc:
+        text = "".join(block.get("text") or "" for block in reply.get("content") or [])
+    except Exception as exc:                                  # noqa: BLE001
         surface.detail = f"{cheapest} did not answer: {type(exc).__name__}: {exc}"
         return surface
 
     surface.latency_ms = int((time.monotonic() - started) * 1000)
-    text = "".join(block.get("text", "") for block in reply.get("content", []))
     if not text.strip():
         surface.detail = f"{cheapest} answered empty"
         return surface
@@ -300,11 +301,12 @@ def probe_claude_cli(timeout: int = 180) -> Surface:
              "--permission-prompts", "none",
              "--disallowed-tools", "Bash", "Edit", "Write"],
             capture_output=True, text=True, timeout=timeout,
+            stdin=subprocess.DEVNULL,
         )
     except subprocess.TimeoutExpired:
         surface.detail = f"no answer within {timeout}s"
         return surface
-    except OSError as exc:
+    except Exception as exc:                                  # noqa: BLE001
         surface.detail = f"{type(exc).__name__}: {exc}"
         return surface
 
@@ -315,12 +317,15 @@ def probe_claude_cli(timeout: int = 180) -> Surface:
     try:
         envelope = json.loads(proc.stdout)
     except json.JSONDecodeError:
-        surface.detail = "did not return json"
+        envelope = None
+    if not isinstance(envelope, dict):
+        surface.detail = "did not return a json object"
         return surface
 
     surface.available = True
-    cost = envelope.get("total_cost_usd", 0.0)
-    surface.detail = f"probe cost ${cost:.4f} (this is the harness tax, not the answer)"
+    cost = envelope.get("total_cost_usd")
+    surface.detail = (f"probe cost ${cost:.4f} (this is the harness tax, not the answer)"
+                      if isinstance(cost, (int, float)) else "answered, cost not reported")
     return surface
 
 
@@ -364,7 +369,7 @@ def probe_copilot(timeout: int = 180) -> Surface:
     except subprocess.TimeoutExpired:
         surface.detail = f"no answer within {timeout}s"
         return surface
-    except OSError as exc:
+    except Exception as exc:                                  # noqa: BLE001
         surface.detail = f"{type(exc).__name__}: {exc}"
         return surface
 
@@ -376,9 +381,10 @@ def probe_copilot(timeout: int = 180) -> Surface:
     events = _jsonl(proc.stdout)
     resolved = _event(events, "session.auto_mode_resolved")
     result = _event(events, "result")
-    if resolved:
-        surface.models = list(resolved.get("availableModels") or [])
-    if result is None:
+    if isinstance(resolved, dict):
+        models = resolved.get("availableModels")
+        surface.models = [str(m) for m in models] if isinstance(models, list) else []
+    if not isinstance(result, dict):
         surface.detail = "no result event in the reply"
         return surface
     if result.get("exitCode", 1) != 0:
@@ -386,7 +392,8 @@ def probe_copilot(timeout: int = 180) -> Surface:
         return surface
 
     surface.available = True
-    premium = (result.get("usage") or {}).get("premiumRequests", 0)
+    usage = result.get("usage")
+    premium = usage.get("premiumRequests", 0) if isinstance(usage, dict) else 0
     surface.detail = (f"{len(surface.models)} model(s), probe cost {premium} "
                       f"premium request(s) for one word")
     return surface
@@ -512,8 +519,9 @@ def probe_opencode(timeout: int = 180) -> Surface:
     if errors:
         surface.detail = f"error event: {json.dumps(errors[-1])[:200]}"
         return surface
-    text = "".join((e.get("part") or {}).get("text", "")
-                   for e in events if e.get("type") == "text")
+    parts = [e.get("part") for e in events if e.get("type") == "text"]
+    text = "".join(part["text"] for part in parts
+                   if isinstance(part, dict) and isinstance(part.get("text"), str))
     if not text.strip():
         surface.detail = (f"no text in the reply (exit {proc.returncode}): "
                           f"{proc.stderr.strip()[:200]}")
@@ -540,11 +548,12 @@ def probe_cli(name: str, argv: list[str], lane: str, models: list[str],
         return surface
     started = time.monotonic()
     try:
-        proc = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
+        proc = subprocess.run(argv, capture_output=True, text=True, timeout=timeout,
+                              stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
         surface.detail = f"no answer within {timeout}s"
         return surface
-    except OSError as exc:
+    except Exception as exc:                                  # noqa: BLE001
         surface.detail = f"{type(exc).__name__}: {exc}"
         return surface
 
