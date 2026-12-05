@@ -58,7 +58,9 @@ them "haiku" would hide the only number that matters.
 
 Every tier has:
 - a **rank** — `0` is strongest. Lower rank = more capable.
-- a **family** — `claude` or `gpt`. This matters enormously; see *Gate*.
+- a **family** — `claude` or `gpt` in the thin lane; `claude`, `deepseek`,
+  `glm`, `qwen` or `gemini` in the thick lane, plus `copilot` for the copilot
+  router. This matters enormously; see *Gate*.
 - a **cost** — three separate numbers, see below.
 
 ---
@@ -150,8 +152,10 @@ only whether the evidence supports the claim. It can't confirm that a
 ### Cross-family rule
 **A verifier may never be the same model family as the generator.**
 
-Claude work is checked by GPT. GPT work is checked by Claude. This is a hard
-constraint in the code, not a preference — a model is worst at spotting exactly
+In the thin lane, Claude work is checked by GPT and GPT work by Claude. In the
+thick lane, Claude work is checked by DeepSeek, GLM or Qwen (`opencode`),
+Gemini (`agy`) or copilot's router, and opencode work by another of its
+families or by Claude. This is a hard constraint in the code, not a preference — a model is worst at spotting exactly
 the kind of error it makes itself.
 
 ### Gate 3 refusal

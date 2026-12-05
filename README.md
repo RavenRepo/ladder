@@ -67,7 +67,7 @@ Every return is judged by something outside the model that produced it. The gate
 2. **checkable** -- a cheap model from a *different* family verifies claims
 3. **judgment** -- a peer-or-stronger model from a *different* family judges quality
 
-Cross-family verification is a hard constraint: Claude checks GPT's work, GPT checks Claude's. A model never judges its own output, and a weaker verifier never substitutes for a stronger one.
+Cross-family verification is a hard constraint. In the thin lane, Claude checks GPT's work and GPT checks Claude's. In the thick lane, Claude's work is checked by DeepSeek, GLM or Qwen (on `opencode`), Gemini (on `agy`) or copilot's router, and opencode's work by another of its families or by Claude. A model never judges its own family's output (agy is the one case that can't be checked; see Known limits), and a weaker verifier never substitutes for a stronger one.
 
 ### 3. The learning loop
 

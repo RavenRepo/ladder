@@ -333,8 +333,10 @@ out whether the launch works before paying to verify its output.
    an afternoon of rate limits would push routing to the most expensive rung
    and pin it there.
 
-3. **A verifier is never the same model family as the generator.** Claude work
-   is checked by GPT and vice versa. Not a preference — a model is worst at
+3. **A verifier is never the same model family as the generator.** In the thin
+   lane, Claude work is checked by GPT and vice versa; in the thick lane,
+   Claude work is checked by DeepSeek, GLM, Qwen, Gemini or copilot's router.
+   Not a preference — a model is worst at
    spotting the kind of error it makes itself.
 
 4. **High confidence buys nothing.** A model saying "0.95" is ignored entirely.

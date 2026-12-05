@@ -243,8 +243,9 @@ A model is worst at catching the errors it is most likely to make.
 This machine makes the fix nearly free. kirocc serves **two families — Claude
 and GPT-5.6 — from one localhost endpoint**, at 744–784 ms for the cheap rungs.
 So `counter_family()` in `runner/tiers.py` is a hard constraint, not a
-preference: work generated on a Claude rung is gated on a GPT rung and vice
-versa. The literature says it is mandatory; the substrate says it costs almost
+preference: in the thin lane, work generated on a Claude rung is gated on a GPT
+rung and vice versa. In the thick lane, Claude work is gated on DeepSeek, GLM,
+Qwen or Gemini, and opencode work on another of its families or on Claude. The literature says it is mandatory; the substrate says it costs almost
 nothing. They rarely agree that cleanly.
 
 **Can a *cheap* verifier gate an *expensive* generator?** Only for mechanically
