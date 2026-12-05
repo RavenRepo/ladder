@@ -551,6 +551,37 @@ class TestCopilotSurface(unittest.TestCase):
             self.assertNotEqual(ModelVerifier(JUDGMENT).pick(tier.name),
                                 "copilot-auto", tier.name)
 
+    def test_the_copilot_probe_carries_the_dispatchers_safety_flags(self):
+        """The probe ran copilot with --allow-all-tools and none of the
+        dispatcher's denies, in the current folder with stdin inherited: the
+        least guarded copilot call in the workspace was the health check."""
+        import os
+        import subprocess
+        import types
+        from runner import substrate
+        seen = {}
+
+        def fake_run(argv, **kwargs):
+            cwd = kwargs.get("cwd")
+            seen.update(kwargs, argv=argv, listing=os.listdir(cwd) if cwd else None)
+            return types.SimpleNamespace(stdout="", stderr="", returncode=0)
+
+        with unittest.mock.patch("shutil.which", return_value="/x/copilot"), \
+             unittest.mock.patch("subprocess.run", side_effect=fake_run):
+            substrate.probe_copilot()
+        dispatched = dispatch_mod.CopilotDispatcher()._command("p", "usage.json")
+        for flag in ("--allow-all-tools", "--no-remote-export", "--no-remote",
+                     "--no-ask-user", "--no-custom-instructions"):
+            self.assertIn(flag, dispatched)
+            self.assertIn(flag, seen["argv"])
+        for tool in ("shell", "write"):
+            self.assertIn(["--deny-tool", tool], [seen["argv"][i:i + 2]
+                                                  for i in range(len(seen["argv"]))])
+        self.assertEqual(seen["listing"], [])
+        self.assertNotEqual(os.path.realpath(seen["cwd"]),
+                            os.path.realpath(os.getcwd()))
+        self.assertEqual(seen.get("stdin"), subprocess.DEVNULL)
+
     def test_the_premium_request_is_priced_not_discarded(self):
         """Copilot meters premium requests, not dollars. Recording zero would
         make every thick dispatch look free to the policy."""

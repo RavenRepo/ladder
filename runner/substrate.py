@@ -114,6 +114,35 @@ OPENCODE_READONLY_CONFIG = json.dumps({
 })
 
 
+# Copilot's names for the two capabilities the thick lane must not have. The
+# claude-cli adapter denies Bash/Edit/Write; these are the same two doors.
+COPILOT_DENIED = ["shell", "write"]
+
+# Every copilot call carries these, the probe's as well as the dispatcher's.
+# The probe once ran with --allow-all-tools and none of the rest, in the
+# current folder: the least guarded copilot call was the health check.
+COPILOT_SAFETY_FLAGS = [
+    # Required for non-interactive: there is no approval surface.
+    "--allow-all-tools",
+    # ...which is why the two dangerous tools are denied explicitly.
+    # --deny-tool takes precedence over --allow-all-tools.
+    *[arg for tool in COPILOT_DENIED for arg in ("--deny-tool", tool)],
+    # A dispatch must not publish. The default exports the session to GitHub
+    # web and mobile, which sends repo content off this machine as a side
+    # effect of running a gate.
+    "--no-remote-export", "--no-remote",
+    # Nothing here should ask a question it cannot receive an answer to.
+    "--no-ask-user",
+    # Copilot auto-loads AGENTS.md from the working directory into its system
+    # prompt. Leaving that on makes the measured context weight a property of
+    # where you ran it, and the dispatcher takes an arbitrary `cwd` — so the
+    # same rung would carry a different fixed overhead per launch and the
+    # number in tiers.py would mean nothing. It does not restrict file access;
+    # the agent can still read.
+    "--no-custom-instructions",
+]
+
+
 class Lane:
     """How much fixed context a surface drags along. The primary axis."""
 
@@ -322,14 +351,16 @@ def probe_copilot(timeout: int = 180) -> Surface:
 
     started = time.monotonic()
     try:
-        proc = subprocess.run(
-            ["copilot", "-p", "Say OK", "--model", "auto", "--allow-all-tools",
-             "--no-color", "--log-level", "none", "--output-format", "json",
-             # Same reason as the dispatcher: without this the weight measured
-             # here is a property of the directory the probe happened to run in.
-             "--no-custom-instructions"],
-            capture_output=True, text=True, timeout=timeout,
-        )
+        # An empty folder with stdin closed, like agy's probe: a probe needs
+        # nothing from the repo, and nothing it does should land there.
+        with tempfile.TemporaryDirectory() as empty:
+            proc = subprocess.run(
+                ["copilot", "-p", "Say OK", "--model", "auto",
+                 "--no-color", "--log-level", "none", "--output-format", "json",
+                 *COPILOT_SAFETY_FLAGS],
+                capture_output=True, text=True, timeout=timeout, cwd=empty,
+                stdin=subprocess.DEVNULL,
+            )
     except subprocess.TimeoutExpired:
         surface.detail = f"no answer within {timeout}s"
         return surface

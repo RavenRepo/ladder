@@ -41,8 +41,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from .substrate import (KIROCC_BASE, OPENCODE_AGENT, OPENCODE_READONLY_CONFIG,
-                        _event, _jsonl)
+from .substrate import (COPILOT_SAFETY_FLAGS, KIROCC_BASE, OPENCODE_AGENT,
+                        OPENCODE_READONLY_CONFIG, _event, _jsonl)
 from .tiers import BY_NAME, Tier, family_of
 
 _FENCE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL)
@@ -494,10 +494,6 @@ def _pool(fn, works: list[tuple[Work, str]], concurrency: int) -> list[Return]:
 # constant rather than inlined so that correcting it is a one-line diff.
 COPILOT_USD_PER_PREMIUM_REQUEST = 0.04
 
-# Copilot's names for the two capabilities the thick lane must not have. The
-# claude-cli adapter denies Bash/Edit/Write; these are the same two doors.
-COPILOT_DENIED = ["shell", "write"]
-
 
 class CopilotDispatcher:
     """GitHub Copilot CLI in print mode. A router, used only to verify.
@@ -547,24 +543,7 @@ class CopilotDispatcher:
         argv = [
             "copilot", "-p", prompt, "--model", "auto",
             "--output-format", "json", "--no-color", "--log-level", "none",
-            # Required for non-interactive: there is no approval surface.
-            "--allow-all-tools",
-            # ...which is why the two dangerous tools are denied explicitly.
-            # --deny-tool takes precedence over --allow-all-tools.
-            *[arg for tool in COPILOT_DENIED for arg in ("--deny-tool", tool)],
-            # A dispatch must not publish. The default exports the session to
-            # GitHub web and mobile, which sends repo content off this machine
-            # as a side effect of running a gate.
-            "--no-remote-export", "--no-remote",
-            # Nothing here should ask a question it cannot receive an answer to.
-            "--no-ask-user",
-            # Copilot auto-loads AGENTS.md from the working directory into its
-            # system prompt. Leaving that on makes the measured context weight
-            # a property of where you ran it, and this adapter takes an
-            # arbitrary `cwd` — so the same rung would carry a different fixed
-            # overhead per launch and the number in tiers.py would mean nothing.
-            # It does not restrict file access; the agent can still read.
-            "--no-custom-instructions",
+            *COPILOT_SAFETY_FLAGS,
             "--usage-output-file", usage_path,
         ]
         return argv
