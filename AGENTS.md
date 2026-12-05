@@ -28,7 +28,7 @@ want `SKILL.md` instead — and it's already in your prompt.
 ## Commands
 
 ```bash
-python3 -m unittest discover -s tests -t .   # 79 tests, under a second, free
+python3 -m unittest discover -s tests -t .   # 101 tests, under a second, free
 ./ladder lint                                 # cheapest check; run after editing a launch
 ./ladder run <launch> --dispatch mock         # full pipeline, spends nothing
 ./ladder probe                                # what is actually reachable
@@ -74,7 +74,8 @@ ladder              the CLI
 runner/substrate.py probe: what is reachable, and what it costs to reach
 runner/tiers.py     the ladder: rungs, costs, climb order, cross-family pairing
 runner/policy.py    the learning: gate verdicts in, tier choice out
-runner/dispatch.py  three adapters: kirocc (thin), claude -p (thick), mock
+runner/dispatch.py  adapters: kirocc (thin); claude -p, opencode (thick);
+                    copilot, agy (thick, verifier only); mock
 runner/gate.py      four stages, cheapest first
 runner/launch.py    launch parsing and validation
 runner/lint.py      launches checked against the gate that will judge them

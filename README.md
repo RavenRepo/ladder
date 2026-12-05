@@ -33,7 +33,7 @@ git clone https://github.com/RavenRepo/ladder.git && cd ladder
 ./ladder lint                                     # check all launches against their own gates
 ./ladder run triage-failures --dispatch mock       # full pipeline, fake agents, zero cost
 ./ladder policy                                   # what the system now believes
-python3 -m unittest discover -s tests -t .        # 79 tests, <0.1s, zero tokens
+python3 -m unittest discover -s tests -t .        # 101 tests, <0.1s, zero tokens
 ```
 
 Every command above is free. See [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) for the full guided walkthrough.
@@ -55,7 +55,7 @@ The same model costs wildly different amounts depending on how you reach it (its
 `claude -p` drags ~22,800 tokens of harness -- CLAUDE.md, hooks, plugin tool schemas -- into every dispatch, identically on every model. Choosing a lane matters roughly **250x more** than choosing a model.
 
 - **thin lane** (HTTP endpoint, ~91 tokens): classification, extraction, scoring, verification, summarising. Cheap rungs pay off enormously.
-- **thick lane** (`claude -p`, ~22,800 tokens): work that must read or edit the filesystem. Going cheap saves 4.9x on a floor that is 100% overhead.
+- **thick lane** (`claude -p`, ~22,800 tokens; read-only `opencode`, ~1,300): work that must read or edit the filesystem. Inside `claude -p`, going cheap saves 4.9x on a floor that is 100% overhead.
 
 A tier is a *(surface, model)* pair, not a model. `haiku-4.5` and `cli-haiku-4.5` are the same weights and two different rungs, because the fixed cost differs by 250x.
 
@@ -192,7 +192,16 @@ Checklist before a first real run:
 
 The default thin-lane surface is `kirocc`, a local OpenAI-compatible HTTP proxy. You can substitute any OpenAI-compatible endpoint: [Ollama](https://ollama.com/), [vLLM](https://github.com/vllm-project/vllm), [LiteLLM](https://github.com/BerriAI/litellm), or a direct provider API. To add or change surfaces, edit the `probe_*()` functions in `runner/substrate.py` and register corresponding dispatchers in `runner/dispatch.py`.
 
-The thick-lane surface shells out to `claude -p` (the Claude Code CLI). Thick-lane dispatches carry ~22,800 tokens of harness overhead regardless of the model.
+The thick lane has four surfaces, all subscription CLIs:
+
+| Surface | Families | Role | Fixed overhead |
+|---|---|---|---|
+| `claude-cli` (`claude -p`) | Claude | generates; may edit nothing (Bash/Edit/Write denied) | ~22,800 tokens |
+| `opencode` (OpenCode Go) | DeepSeek, GLM, Qwen | generates read-only; gate 2 verifier | ~1,200-1,900 tokens |
+| `agy` (Antigravity) | Gemini | gate 3 judge only, run without the repo | ~14,500 tokens |
+| `copilot` | whatever its router picks | gate 2 verifier only | ~15,700 tokens |
+
+`opencode` is forced read-only by a dedicated agent injected per dispatch on a private `--standalone` server. `agy` cannot be made read-only from its CLI, so it never generates and never sees the repo. `CLAUDE_CLI_BILLING` in `runner/tiers.py` says whether `claude -p` spends dollars (API key) or quota (subscription); run records report the two separately.
 
 ---
 
@@ -215,7 +224,7 @@ The thick-lane surface shells out to `claude -p` (the Claude Code CLI). Thick-la
 - **Self-reported confidence is one-directional.** Low confidence escalates; high confidence grants nothing. Verbalized confidence is biased toward overconfidence (see `docs/principles.md` section 5).
 - **Gate 3 refuses rather than using a weaker judge.** Work from the top rung has no admissible cross-family judge and goes to a human.
 - **Down-routing is riskier in the thick lane.** Multi-step failures compound; raise `floor_tier` there.
-- **Thick lane has one model family.** `gate: full` is impossible there -- the linter catches it.
+- **Thick-lane `gate: full` hangs on `agy`.** It is the only non-Claude rung seated at rank 0, so with agy dead, gate 3 for `cli-opus-4.5` and `cli-sonnet-4.5` refuses -- the linter catches it. Its rank is declared, not measured.
 - **Expect the boring end of the savings range.** RouteLLM's 3.66x is measured against a random router at equal quality, not against always calling the strong model. Across 400K instances and 33 models, several published routers [fail to beat Best-Single-Model](https://arxiv.org/abs/2601.07206) (arXiv:2601.07206), and Random is competitive on math and code (arXiv:2504.07113). This workspace gates on verifiable evidence, so assume the low end. The reason to run it is that the run record answers the question for *your* workload.
 - **No per-query difficulty estimation, deliberately.** 21 routing methods across 5 benchmarks converge far below oracle (arXiv:2606.07587). The unit of learning here is the capability -- category-level signal, stated as design rather than discovered as failure.
 

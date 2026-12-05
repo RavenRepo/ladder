@@ -140,7 +140,15 @@ ones. On probe, on the machine this was developed on:
 | `pi --provider opencode-go` | 401 `CreditsError`, insufficient balance |
 | `pi --provider kiro` | connection error — not pointed at the working proxy |
 | `omp --model google-antigravity/…` | 429 rate limited |
-| `opencode run` | no output in 120 s |
+| `opencode run` | no output in 120 s — later traced to stdin left open |
+
+Re-probed 2026-10-09, `opencode run` (OpenCode Go) and `agy` (Antigravity)
+both answer and are on the ladder. The "dead" opencode row was a hang: with
+stdin inherited from a non-terminal parent, `opencode run` waits on it and
+never replies. Closing stdin fixed it — a substrate failure that had been
+recorded as an availability verdict. `runner/dispatch.py` records the rest of
+what each surface needed (a private server and a dedicated read-only agent for
+opencode; an empty directory for agy).
 
 Most of the ladder anyone would have written down from the catalogs does not
 exist. Worse, the dead surfaces fail in ways that *look like research

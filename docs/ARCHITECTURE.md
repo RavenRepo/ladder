@@ -89,7 +89,7 @@ ladder ............. CLI. Argument parsing and printing. No logic.
   │     ├── policy.py ...... WHICH RUNG. Reads gate verdicts, decides the tier.
   │     │                    Owns: promote/demote thresholds, exploration.
   │     │
-  │     ├── dispatch.py .... SENDING WORK. Three adapters, one interface.
+  │     ├── dispatch.py .... SENDING WORK. Six adapters, one interface.
   │     │                    Owns: prompt assembly, transport errors, backoff.
   │     │
   │     ├── gate.py ........ ACCEPT OR REJECT. Four stages, cheapest first.
@@ -153,10 +153,14 @@ The single most consequential structural fact.
 ```
                 thin lane                        thick lane
               ─────────────                    ──────────────
- surface      kirocc (HTTP)                    claude -p (subprocess)
- overhead     ~91 input tokens                 ~22,800 input tokens
- tools        none                             Read, Glob, Grep, WebSearch…
- families     claude + gpt                     claude only
+ surface      kirocc (HTTP)                    claude -p, opencode (+ agy,
+                                               copilot: verify only)
+ overhead     ~91 input tokens                 ~22,800 (claude -p) · ~1,300
+                                               (read-only opencode)
+ tools        none                             Read, Glob, Grep (+ web on
+                                               claude -p)
+ families     claude + gpt                     claude, deepseek, glm, qwen;
+                                               gemini judges
  good for     classify, extract, score,        edit files, read a repo,
               verify, summarise                multi-step work
  cheap rungs  pay off enormously               save 4.9× on a 100%-overhead floor
@@ -164,8 +168,10 @@ The single most consequential structural fact.
 
 Two consequences that surprise people:
 
-- **`gate: full` is impossible in the thick lane.** It has only one model
-  family, so there's no cross-family verifier. `lint` catches this.
+- **Thick-lane `gate: full` depends on one judge.** `agy-gemini-3.1-pro` is
+  the only non-Claude rung strong enough to judge `cli-opus-4.5` work, and it
+  runs without the repo, so it serves gate 3 only. With agy dead, `lint` says
+  gate 3 will refuse.
 - **Down-routing is riskier in the thick lane** even at the same measured pass
   rate, because multi-step failures compound at every hop. Raise `floor_tier`
   there.

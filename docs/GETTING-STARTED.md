@@ -263,7 +263,7 @@ python3 -m unittest discover -s tests -t .
 ```
 
 ```
-Ran 79 tests in 0.081s
+Ran 101 tests in 0.081s
 OK
 ```
 

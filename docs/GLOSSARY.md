@@ -12,12 +12,15 @@ Terms are ordered so that each one only uses words defined above it.
 ### Surface
 **A way to reach a model.** Not the model itself — the *road* to it.
 
-The default configuration ships with two surfaces:
+The default configuration ships with five surfaces:
 
 | Surface | What it is | Has tools? |
 |---|---|---|
 | `kirocc` | a local OpenAI-compatible HTTP proxy at `127.0.0.1:3456` | no |
 | `claude-cli` | running `claude -p` as a subprocess | yes |
+| `opencode` | `opencode run` (OpenCode Go), forced read-only | read only |
+| `agy` | Antigravity CLI (Gemini), verifier only, no repo | sandboxed |
+| `copilot` | GitHub Copilot CLI, verifier only | yes, writes denied |
 
 `kirocc` is the name used in this project for the thin-lane HTTP endpoint. You
 can substitute any OpenAI-compatible endpoint (Ollama, vLLM, LiteLLM, or any
@@ -36,7 +39,8 @@ model, is where most of your money goes.
 
 - **`thin`** — ~91 tokens of overhead. No tools, no filesystem. Good for
   thinking about text you hand it: classifying, extracting, scoring, checking.
-- **`thick`** — ~22,800 tokens of overhead. Full tools and repo access. Needed
+- **`thick`** — tools and repo access. ~22,800 tokens of overhead through
+  `claude -p`, ~1,300 through read-only `opencode`. Needed
   when the work must actually *read or edit files*.
 
 > **The one rule to remember:** pick the lane before you pick the model.
