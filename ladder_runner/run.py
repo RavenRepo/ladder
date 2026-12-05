@@ -223,7 +223,8 @@ def execute(*, name: str, capability: str, lane: str, floor_tier: str,
                     verdict=("pass" if verdict.ok else verdict.failure_class),
                     gate_stage=verdict.stage, reason=verdict.reason_text,
                     cost_usd=ret.cost_usd, seconds=ret.seconds,
-                    run_id=run_id, instance=ret.work.instance)
+                    run_id=run_id, instance=ret.work.instance,
+                    simulated=dispatcher_name == "mock")
                 policy_mod.record(outcome)
                 outcomes.append(outcome)
 

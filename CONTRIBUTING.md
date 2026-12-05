@@ -24,7 +24,7 @@ it, install it instead: `pipx install ravenrepo-ladder` (see the README).
 The mock dispatch exercises the pipeline — tier selection, dispatch, gate 1,
 retries, recording — without spending tokens or dollars. It spends nothing at
 any gate level: gates 2 and 3 are skipped under mock, and the run record says
-so. If the tests pass and the mock run completes, your checkout is healthy.
+so. Its outcomes are recorded as simulated, so they never route real work. If the tests pass and the mock run completes, your checkout is healthy.
 
 ---
 

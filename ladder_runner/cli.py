@@ -116,7 +116,8 @@ def cmd_tiers(args) -> int:
 # --- policy ---------------------------------------------------------------
 
 def cmd_policy(args) -> int:
-    """What the system currently believes about each capability."""
+    """What the system currently believes about each capability, and apart
+    from it, what mock runs recorded."""
     rows = policy_mod.report()
     if not rows:
         print("no outcomes recorded yet. Run something first.")
@@ -124,19 +125,26 @@ def cmd_policy(args) -> int:
     for row in rows:
         print(f"\n{BOLD}{row['capability']}{OFF}" if sys.stdout.isatty()
               else f"\n{row['capability']}")
-        for cell in row["tiers"]:
-            bar = "decided" if cell["decided"] else \
-                  f"{cell['trials']}/{policy_mod.MIN_SAMPLES}"
-            verdict = ""
-            if cell["decided"]:
-                verdict = (_c("above bar", GREEN) if cell["rate"] >= policy_mod.PROMOTE_AT
-                           else _c("below bar", RED))
-            excluded = ", ".join(f"{cell[kind]} {kind}"
-                                 for kind in ("transport", "deferred", "unverified")
-                                 if cell[kind])
-            excluded = f"  ({excluded}, excluded)" if excluded else ""
-            print(f"  {cell['tier']:<16} {cell['rate']:>6.0%} over "
-                  f"{cell['trials']:>3} trials  {bar:<9} {verdict}{excluded}")
+        for heading, cells in (
+                (None, row["tiers"]),
+                ("  simulated by mock runs; routing never reads these:",
+                 row["simulated"])):
+            if heading and cells:
+                print(heading)
+            for cell in cells:
+                bar = "decided" if cell["decided"] else \
+                      f"{cell['trials']}/{policy_mod.MIN_SAMPLES}"
+                verdict = ""
+                if cell["decided"]:
+                    verdict = (_c("above bar", GREEN)
+                               if cell["rate"] >= policy_mod.PROMOTE_AT
+                               else _c("below bar", RED))
+                excluded = ", ".join(f"{cell[kind]} {kind}"
+                                     for kind in ("transport", "deferred", "unverified")
+                                     if cell[kind])
+                excluded = f"  ({excluded}, excluded)" if excluded else ""
+                print(f"  {cell['tier']:<16} {cell['rate']:>6.0%} over "
+                      f"{cell['trials']:>3} trials  {bar:<9} {verdict}{excluded}")
         if row["split"]:
             print(_c(f"  ! {row['split']['finding']}", RED))
     return 0

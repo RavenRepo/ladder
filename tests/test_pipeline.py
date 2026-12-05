@@ -712,11 +712,20 @@ class TestLearningAcrossRuns(unittest.TestCase):
     Simulated with a mock whose cheap rung is genuinely good at one capability
     and genuinely bad at another. If the policy cannot tell those apart from
     gate verdicts alone, nothing else here matters.
+
+    The mock stands in for the live kirocc surface rather than running as
+    `--dispatch mock`: a mock run's outcomes are simulated and never teach the
+    policy, so these verdicts have to arrive the way real ones do.
     """
 
     def _simulate(self, tier_skill: dict[str, float], runs: int = 14) -> list[str]:
         chosen: list[str] = []
-        with _scratch_workspace() as root:
+
+        def stand_in(_surface, **kwargs):
+            return dispatch_mod.MockDispatcher(**kwargs)
+
+        with _scratch_workspace(live={"kirocc"}) as root, \
+             unittest.mock.patch.object(dispatch_mod, "get", stand_in):
             outcomes_path = root / "20-graph" / "outcomes.jsonl"
             for index in range(runs):
                 execute(
@@ -726,7 +735,7 @@ class TestLearningAcrossRuns(unittest.TestCase):
                     prompt_for=lambda i: f"do {i}",
                     skill="steps", constraints="none",
                     schema_block="{}", stop=Stop(max_dispatches=40),
-                    dispatcher_name="mock", gate_level="script",
+                    dispatcher_name=None, gate_level="script",
                     seed=index,
                     weights={"w_usd": 0, "w_seconds": 1},
                     dispatcher_kwargs={"seed": index, "tier_skill": tier_skill},
@@ -2103,6 +2112,34 @@ class TestRunLoop(unittest.TestCase):
                 self.assertEqual(replies.calls, [], level)
                 record = (root / "40-runs" / f"{result.run_id}.md").read_text()
                 self.assertIn("gates 2 and 3 skipped", record, level)
+
+    def test_a_mock_run_never_teaches_the_live_policy(self):
+        """Mock passes were recorded as ordinary passes under real rung names,
+        so twelve free mock passes on a cheap rung promoted it for real work."""
+        clean = {"defect_rate": 0.0, "stubborn_rate": 0.0}
+        with _scratch_workspace() as root:
+            result = _execute(floor_tier="haiku-4.5", dispatcher_name="mock",
+                              gate_level="full", dispatcher_kwargs=clean,
+                              instances=[f"i{n}" for n in range(policy_mod.MIN_SAMPLES)])
+            rows = (root / "20-graph" / "outcomes.jsonl").read_text().splitlines()
+            decision = choose("c", lane="thin", floor_tier="sonnet-5",
+                              rng=random.Random(0))
+        self.assertEqual(result.passed, policy_mod.MIN_SAMPLES)
+        self.assertEqual({json.loads(row)["simulated"] for row in rows}, {True})
+        self.assertEqual(decision.tier, "sonnet-5")
+
+    def test_policy_lists_simulated_trials_apart(self):
+        """A mock run still shows in `ladder policy`, under a heading of its
+        own, so its trials are never read as the policy's evidence."""
+        with _scratch_workspace() as root:
+            _execute(floor_tier="haiku-4.5", dispatcher_name="mock",
+                     dispatcher_kwargs={"defect_rate": 0.0, "stubborn_rate": 0.0})
+            policy_mod.record(Outcome("c", "sonnet-5", "pass", "pass"))
+            (root / "00-launches").mkdir()
+            code, out, _ = _cli("policy", root=root)
+        self.assertEqual(code, 0)
+        self.assertLess(out.index("sonnet-5"), out.index("simulated by mock runs"))
+        self.assertLess(out.index("simulated by mock runs"), out.index("haiku-4.5"))
 
 
 class TestCommandLine(unittest.TestCase):

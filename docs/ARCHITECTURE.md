@@ -74,6 +74,8 @@ Three things that flowchart is trying to make obvious:
 
 1. **`outcomes.jsonl` is both an output and an input.** Today's verdicts are
    tomorrow's routing decision. That loop is the entire learning mechanism.
+   A mock run's rows are the exception: they are marked simulated, and
+   routing never reads them.
 2. **The five failure classes go to different places.** This is the
    distinction most worth internalising.
 3. **The meta-review's arrow back to the launch is dotted.** It proposes; a
@@ -207,14 +209,15 @@ One row in `outcomes.jsonl` per dispatch:
   "run_id": "20260913T141256Z-triage-failures",
   "cost_usd": 0.0,
   "seconds": 0.81,
-  "stamp": "2026-09-13T14:12:56+00:00"
+  "stamp": "2026-09-13T14:12:56+00:00",
+  "simulated": false
 }
 ```
 
 Everything the system believes is derived from these rows by `policy.tally()`:
 
 ```
-for each (capability, tier):
+for each (capability, tier), over rows that are not simulated:
     trials    = rows where verdict not in (transport, deferred, unverified)
     passes    = rows where verdict == pass
     rate      = passes / trials

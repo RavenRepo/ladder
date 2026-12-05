@@ -253,7 +253,9 @@ else next month without anyone editing it.
 **Append-only. One row per dispatch. The entire learning substrate.**
 
 Everything the system believes about which model is good enough for what, it
-believes because of this file. It is gitignored on purpose: a fresh clone must
+believes because of this file. A mock run's rows are marked
+`"simulated": true`: `ladder policy` lists them apart, and routing never reads
+them. It is gitignored on purpose: a fresh clone must
 start with an empty history, because inheriting someone else's outcomes means
 believing things about *their* workload.
 

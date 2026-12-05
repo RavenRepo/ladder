@@ -248,7 +248,7 @@ splits nothing itself.
 ```
 A capability's tier assignment counts VERIFIED when:
   - >= MIN_SAMPLES trials on that rung, not counting transport, deferred or
-    unverified outcomes, AND
+    unverified outcomes, or a mock run's simulated ones, AND
   - gate pass rate >= PROMOTE_AT
 ```
 

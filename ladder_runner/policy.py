@@ -91,6 +91,10 @@ class Outcome:
     run_id: str = ""
     instance: str = ""        # optional: which concrete item, for needs_split
     stamp: str = ""
+    # True for a mock run's rows. They share this file so it stays the one
+    # append-only record, and nothing that routes real work reads them: a mock
+    # pass is not evidence that any model can do anything.
+    simulated: bool = False
 
     @classmethod
     def from_row(cls, row: dict) -> "Outcome":
@@ -235,7 +239,8 @@ def choose(capability: str, *, lane: str, floor_tier: str,
     before the capability was declared irreversible, cannot promote it there.
     """
     rng = rng or random.Random()
-    stats = tally(outcomes if outcomes is not None else load())
+    stats = tally([o for o in (outcomes if outcomes is not None else load())
+                   if not o.simulated])
     rungs = [t for t in climb_order(lane, weights=weights)
              if available is None or t.surface in available]
     if not rungs:
@@ -372,22 +377,27 @@ def needs_split(capability: str, outcomes: list[Outcome] | None = None) -> dict 
 
 
 def report(outcomes: list[Outcome] | None = None) -> list[dict]:
-    """Current policy state, per capability. What `ladder policy` prints."""
+    """Current policy state, per capability. What `ladder policy` prints.
+
+    `tiers` is what routing reads. `simulated` is the mock runs' tally, kept
+    apart so a first mock run still has something to show.
+    """
     outcomes = outcomes if outcomes is not None else load()
-    stats = tally(outcomes)
-    capabilities = sorted({c for c, _ in stats})
-    rows = []
-    for capability in capabilities:
-        cells = [(tier, cell) for (cap, tier), cell in stats.items() if cap == capability]
-        cells.sort(key=lambda pair: BY_NAME[pair[0]].rank if pair[0] in BY_NAME else 99)
-        rows.append({
-            "capability": capability,
-            "tiers": [
-                {"tier": tier, "trials": cell.trials, "rate": round(cell.rate, 3),
-                 "transport": cell.transport, "deferred": cell.deferred,
-                 "unverified": cell.unverified, "decided": cell.decided}
-                for tier, cell in cells
-            ],
-            "split": needs_split(capability, outcomes),
-        })
-    return rows
+    live = [o for o in outcomes if not o.simulated]
+    stats = tally(live)
+    simulated = tally([o for o in outcomes if o.simulated])
+    capabilities = sorted({c for c, _ in stats} | {c for c, _ in simulated})
+    return [{"capability": capability,
+             "tiers": _cells(capability, stats),
+             "simulated": _cells(capability, simulated),
+             "split": needs_split(capability, live)}
+            for capability in capabilities]
+
+
+def _cells(capability: str, stats: dict[tuple[str, str], Stats]) -> list[dict]:
+    cells = [(tier, cell) for (cap, tier), cell in stats.items() if cap == capability]
+    cells.sort(key=lambda pair: BY_NAME[pair[0]].rank if pair[0] in BY_NAME else 99)
+    return [{"tier": tier, "trials": cell.trials, "rate": round(cell.rate, 3),
+             "transport": cell.transport, "deferred": cell.deferred,
+             "unverified": cell.unverified, "decided": cell.decided}
+            for tier, cell in cells]

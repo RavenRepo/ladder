@@ -116,10 +116,10 @@ Transport failures staying out of the pass rate is load-bearing: an outage must 
 | `ladder launches` | List defined launches | No |
 | `ladder lint [launch]` | Run a launch's example through its own gate | No |
 | `ladder plan <launch>` | Show what a run would dispatch and why | No |
-| `ladder run <launch> [--dispatch mock\|auto\|kirocc\|claude-cli\|opencode] [--gate ...] [--cap N]` | Execute a run. `auto` picks the surface by tier; `agy` and `copilot` are verifier-only and can't be chosen. `mock` is the default and spends nothing at any gate level: gates 2 and 3 are skipped under mock, and the run record says so. `--cap` counts generation dispatches only; verifier calls don't count toward it | Depends on dispatcher |
+| `ladder run <launch> [--dispatch mock\|auto\|kirocc\|claude-cli\|opencode] [--gate ...] [--cap N]` | Execute a run. `auto` picks the surface by tier; `agy` and `copilot` are verifier-only and can't be chosen. `mock` is the default and spends nothing at any gate level: gates 2 and 3 are skipped under mock, and the run record says so. Its outcomes are recorded as simulated, and routing never reads them. `--cap` counts generation dispatches only; verifier calls don't count toward it | Depends on dispatcher |
 | `ladder clean` | Delete generated artifacts; keeps every README and `30-queries/needs-human.md`. **Erases policy memory** | No |
 | `ladder review [--days 7] [--out FILE]` | Build the weekly meta-review prompt | No |
-| `ladder policy` | Show current pass rates and promotion state per capability | No |
+| `ladder policy` | Show current pass rates and promotion state per capability, with mock runs' trials listed apart as simulated | No |
 
 ### Which workspace
 
@@ -190,7 +190,7 @@ One author per directory. Numeric prefixes fix the write order.
 | Path | What it is |
 |---|---|
 | `10-returns/<run-id>/` | Raw returns, one file per dispatch |
-| `20-graph/outcomes.jsonl` | **Append-only.** One row per dispatch. The entire learning substrate. |
+| `20-graph/outcomes.jsonl` | **Append-only.** One row per dispatch. The entire learning substrate. A mock run's rows are marked simulated and never route work. |
 | `20-graph/substrate.json` | Last probe result |
 | `40-runs/<run-id>.md` | The audit trail; with the policy state, what the meta-review reads |
 

@@ -284,10 +284,16 @@ ladder policy
 
 ```
 triage-failures
+  simulated by mock runs; routing never reads these:
   opus-5              33% over   3 trials  3/12
   sonnet-5            50% over   6 trials  6/12
   haiku-4.5          100% over   2 trials  2/12
 ```
+
+These trials came from fake agents, so they are listed apart as *simulated*.
+A mock run marks its rows in `20-graph/outcomes.jsonl` `"simulated": true`,
+and the policy never routes real work on them: a mock pass says nothing about
+any model. A real run's trials appear above that heading.
 
 `3/12` means "3 trials, needs 12 before this rung can be trusted". Nothing gets
 promoted on 2 good results — **promotion requires a sample size, demotion does
