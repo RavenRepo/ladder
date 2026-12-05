@@ -10,22 +10,39 @@ promote/demote logic without a month of real runs.
 from __future__ import annotations
 
 import contextlib
+import dataclasses
+import importlib.machinery
+import importlib.util
+import io
+import json
+import os
 import pathlib
 import random
+import subprocess
 import sys
 import tempfile
+import types
 import unittest
 import unittest.mock
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 from runner import dispatch as dispatch_mod           # noqa: E402
+from runner import gate as gate_mod                   # noqa: E402
+from runner import launch as launch_mod               # noqa: E402
 from runner import policy as policy_mod               # noqa: E402
+from runner import run as run_mod                     # noqa: E402
+from runner import substrate as substrate_mod         # noqa: E402
 from runner import tiers                              # noqa: E402
 from runner.gate import (CHECKABLE, JUDGMENT, ModelVerifier,  # noqa: E402
                          check_shape, run_gate)
 from runner.dispatch import Return, Work              # noqa: E402
+from runner.launch import parse                       # noqa: E402
+from runner.lint import lint, lint_all                # noqa: E402
 from runner.policy import Outcome, choose, tally      # noqa: E402
+from runner.run import Stop, execute                  # noqa: E402
+from runner.workspace import clean                    # noqa: E402
 
 
 class _Replies:
@@ -55,8 +72,6 @@ def _scratch_workspace(live=()):
     Every file a run writes is redirected, and a real CLI or HTTP call fails
     the test rather than spending anything.
     """
-    from runner import gate as gate_mod
-    from runner import run as run_mod
     patch = unittest.mock.patch
     with tempfile.TemporaryDirectory() as tmp:
         root = pathlib.Path(tmp)
@@ -86,14 +101,6 @@ def _cli(*argv, launches=None, health=None, root=None):
     read from an empty scratch history, never the real one, and anything a run
     writes lands in scratch too.
     """
-    import importlib.machinery
-    import importlib.util
-    import io
-    import json as _json
-    from runner import gate as gate_mod
-    from runner import launch as launch_mod
-    from runner import run as run_mod
-    from runner import substrate as substrate_mod
     path = pathlib.Path(__file__).resolve().parent.parent / "ladder"
     loader = importlib.machinery.SourceFileLoader("ladder_cli", str(path))
     module = importlib.util.module_from_spec(
@@ -108,7 +115,7 @@ def _cli(*argv, launches=None, health=None, root=None):
         (root / "launches").mkdir()
         for name, text in (launches or {}).items():
             (root / "launches" / f"{name}.md").write_text(text)
-        (root / "substrate.json").write_text(_json.dumps({"surfaces": [
+        (root / "substrate.json").write_text(json.dumps({"surfaces": [
             {"name": name, "available": live}
             for name, live in (health or {}).items()]}))
         with patch.object(launch_mod, "LAUNCHES", root / "launches"), \
@@ -128,7 +135,6 @@ def _cli(*argv, launches=None, health=None, root=None):
 
 def _execute(**overrides):
     """`execute()` with defaults that dispatch one instance on the thin lane."""
-    from runner.run import execute
     kwargs = dict(name="t", capability="c", lane="thin", floor_tier="sonnet-5",
                   instances=["alpha"], prompt_for=lambda i: f"do {i}",
                   skill="s", constraints="c", schema_block="{}", seed=0)
@@ -282,7 +288,6 @@ class TestGate(unittest.TestCase):
     def test_a_verdict_whose_ok_is_not_a_boolean_is_not_a_pass(self):
         """`if verdict.get("ok")` passed `{"ok": "false"}`: the string is
         truthy, so a record the verifier rejected was marked verified."""
-        from runner import gate as gate_mod
         generator = Return(Work("c", "i", "p", "haiku-4.5"), self.GOOD, "", True)
         for value in ("false", "no", [False], 1, None):
             replies = _Replies(lambda work: Return(work, {"ok": value}, "", True))
@@ -305,7 +310,6 @@ class TestGate(unittest.TestCase):
         """No admissible gate 2 verifier, gate 3 refusing, an inadmissible
         verifier, and a verdict outside the schema were all filed as quality
         failures against the generator, whose record nobody had judged."""
-        from runner import gate as gate_mod
         good = Return(Work("c", "i", "p", "haiku-4.5"), self.GOOD, "", True)
         top = Return(Work("c", "i", "p", "opus-5"), self.GOOD, "", True)
         verdicts = {
@@ -509,7 +513,6 @@ class TestCopilotSurface(unittest.TestCase):
         """Mirrors gate 3's refusal. If GitHub adds a Claude model to the auto
         router, thick-lane gate 2 stops verifying — that must surface, not be
         retried clean and filed as transport noise where nothing reads it."""
-        from runner import gate as gate_mod
         generator = _Replies(_passing)
         inadmissible = _Replies(lambda work: Return(
             work, None, "", False,
@@ -550,7 +553,6 @@ class TestCopilotSurface(unittest.TestCase):
         price kept it out: with the opencode judges down, copilot was a
         rank-5 peer of a rank-5 flash rung and cheaper than cli-haiku-4.5, so
         gate 3 picked it. Lint has to ask the same question."""
-        from runner.lint import lint
         for live in (None, {"claude-cli", "copilot"}, {"copilot"}):
             for tier in tiers.in_lane("thick"):
                 self.assertNotEqual(
@@ -562,7 +564,6 @@ class TestCopilotSurface(unittest.TestCase):
             lane="thick", floor="oc-qwen3.8-flash", gate="full", attempts=1,
             ret='{"capability":"probe","instance":"x","claims":'
                 '[{"statement":"s","evidence":"src/a.py:1"}]}')
-        from runner.launch import parse
         with TestLint()._health({"copilot": True, "opencode": False,
                                  "claude-cli": False, "agy": False}):
             findings = lint(parse(text, "probe"))
@@ -572,10 +573,6 @@ class TestCopilotSurface(unittest.TestCase):
         """The probe ran copilot with --allow-all-tools and none of the
         dispatcher's denies, in the current folder with stdin inherited: the
         least guarded copilot call in the workspace was the health check."""
-        import os
-        import subprocess
-        import types
-        from runner import substrate
         seen = {}
 
         def fake_run(argv, **kwargs):
@@ -585,7 +582,7 @@ class TestCopilotSurface(unittest.TestCase):
 
         with unittest.mock.patch("shutil.which", return_value="/x/copilot"), \
              unittest.mock.patch("subprocess.run", side_effect=fake_run):
-            substrate.probe_copilot()
+            substrate_mod.probe_copilot()
         dispatched = dispatch_mod.CopilotDispatcher()._command("p", "usage.json")
         for flag in ("--allow-all-tools", "--no-remote-export", "--no-remote",
                      "--no-ask-user", "--no-custom-instructions"):
@@ -988,8 +985,6 @@ class TestLint(unittest.TestCase):
     def test_a_launch_that_cannot_be_parsed_is_a_finding(self):
         """`lint_all` skipped a launch it could not parse, so `ladder lint`
         reported the workspace clean while that launch could never run."""
-        from runner import launch as launch_mod
-        from runner.lint import lint_all
         good = self.HEAD.format(
             lane="thin", floor="haiku-4.5", gate="script", attempts=1,
             ret='{"capability":"probe","instance":"x","claims":'
@@ -1043,7 +1038,6 @@ class TestLaunchValidation(unittest.TestCase):
     def test_an_unknown_objective_is_an_error_not_usd(self):
         """`optimise: speed` silently became usd, which on kirocc scores every
         rung at zero and makes the ladder meaningless."""
-        from runner.launch import parse
         text = TestLint.HEAD.format(
             lane="thin", floor="haiku-4.5", gate="script", attempts=1, ret="{}")
         launch = parse(text.replace("max_dispatches: 20",
@@ -1056,7 +1050,6 @@ class TestLaunchValidation(unittest.TestCase):
     def test_an_instance_keeps_its_own_dashes(self):
         """`strip("- ")` took dashes off both ends of the instance text, so
         "-1 is out of range -" reached the agent as "1 is out of range"."""
-        from runner.launch import parse
         text = TestLint.HEAD.format(
             lane="thin", floor="haiku-4.5", gate="script", attempts=1, ret="{}")
         launch = parse(text.replace("- alpha", "- -1 is out of range -\n-  --flag"),
@@ -1075,7 +1068,6 @@ class TestLaunchValidation(unittest.TestCase):
         `execute()` never passed that on, so the run trialled cheaper rungs
         on work that cannot be taken back. The reversible run with the same
         seed shows exploration would otherwise fire."""
-        from runner.run import Stop
         explored = {}
         for risk in ("reversible", "irreversible"):
             with _scratch_workspace():
@@ -1141,7 +1133,6 @@ class TestNoWeakJudgeOnStrongWork(unittest.TestCase):
         run ignored `retryable` and charged the generator a quality failure:
         three opus-5 instances cost six dispatches and six gate 2 calls, and
         every one was recorded against opus-5."""
-        from runner import gate as gate_mod
         generator = _Replies(_passing)
         verifier = _Replies(lambda work: Return(work, {"ok": True}, "", True))
         with _scratch_workspace(live={"kirocc"}) as root, \
@@ -1391,7 +1382,6 @@ class TestCleanKeepsDocumentation(unittest.TestCase):
     def test_clean_keeps_the_human_decisions_file(self):
         """`ladder clean` deleted 30-queries/needs-human.md, where people write
         their decisions. It is gitignored, so the loss could not be undone."""
-        from runner.workspace import clean
         with tempfile.TemporaryDirectory() as tmp:
             queue = pathlib.Path(tmp) / "30-queries" / "needs-human.md"
             queue.parent.mkdir()
@@ -1503,7 +1493,6 @@ class TestSubscriptionSurfaces(unittest.TestCase):
         same CLIs, and three of them inherited stdin."""
         import json, subprocess
         from unittest import mock
-        from runner import substrate
         calls = []
 
         def fake_run(argv, **kwargs):
@@ -1524,11 +1513,11 @@ class TestSubscriptionSurfaces(unittest.TestCase):
             dispatch_mod.CopilotDispatcher()._one(
                 Work("c", "i", "p", "copilot-auto"), "p")
             dispatched, calls[:] = list(calls), []
-            substrate.probe_claude_cli()
-            substrate.probe_copilot()
-            substrate.probe_agy()
-            substrate.probe_opencode()
-            substrate.probe_cli("codex", ["codex", "exec", "Say OK"],
+            substrate_mod.probe_claude_cli()
+            substrate_mod.probe_copilot()
+            substrate_mod.probe_agy()
+            substrate_mod.probe_opencode()
+            substrate_mod.probe_cli("codex", ["codex", "exec", "Say OK"],
                                 "thick", [], 0)
         self.assertEqual({binary for binary, _ in dispatched},
                          {"agy", "opencode", "claude", "copilot"})
@@ -1542,9 +1531,6 @@ class TestSubscriptionSurfaces(unittest.TestCase):
         part, `probe_copilot` on a result whose data is a list, and
         `probe_kirocc` on a catalog or reply of the wrong shape. One bad
         surface took `ladder probe` down and lost every surface's result."""
-        import json
-        from unittest import mock
-        from runner import substrate
 
         def probe_with(stdout, probe):
             with mock.patch.object(dispatch_mod.shutil, "which", return_value="/x"), \
@@ -1553,18 +1539,18 @@ class TestSubscriptionSurfaces(unittest.TestCase):
                 return probe()
 
         surfaces = [
-            probe_with("[]", substrate.probe_claude_cli),
+            probe_with("[]", substrate_mod.probe_claude_cli),
             probe_with(json.dumps({"type": "text", "part": {"text": None}}),
-                       substrate.probe_opencode),
+                       substrate_mod.probe_opencode),
             probe_with(json.dumps({"type": "result", "data": [1]}),
-                       substrate.probe_copilot),
+                       substrate_mod.probe_copilot),
         ]
         for catalog, reply in (([], None),
                                ({"data": [{"id": "claude-haiku-4.5"}]},
                                 {"content": [{"text": None}]})):
-            with mock.patch.object(substrate, "_http_json",
+            with mock.patch.object(substrate_mod, "_http_json",
                                    side_effect=[catalog, reply]):
-                surfaces.append(substrate.probe_kirocc())
+                surfaces.append(substrate_mod.probe_kirocc())
         for surface in surfaces:
             self.assertFalse(surface.available, surface.name)
             self.assertTrue(surface.detail, surface.name)
@@ -1572,7 +1558,6 @@ class TestSubscriptionSurfaces(unittest.TestCase):
     # --- claude -p -----------------------------------------------------------
 
     def _claude(self, stdout, returncode=0):
-        from unittest import mock
         with mock.patch.object(dispatch_mod.shutil, "which", return_value="/x"), \
              mock.patch.object(dispatch_mod.subprocess, "run",
                                return_value=self._proc(stdout, returncode)):
@@ -1582,7 +1567,6 @@ class TestSubscriptionSurfaces(unittest.TestCase):
     def test_claude_spend_is_read_before_a_failed_exit_returns(self):
         """A non-zero exit returned before the envelope was read, so the
         dispatch's reported spend never reached the run record (invariant 6)."""
-        import json
         ret = self._claude(json.dumps({"total_cost_usd": 0.05, "result": "",
                                        "usage": {"input_tokens": 22_800}}), 1)
         self.assertTrue(ret.transport_error)
@@ -1599,9 +1583,6 @@ class TestSubscriptionSurfaces(unittest.TestCase):
     def test_a_null_token_count_is_zero_not_a_crash(self):
         """kirocc and claude -p can report a token count as null. It reached
         the loop's `tokens_in +=` as None and the run died with a TypeError."""
-        import io
-        import json
-        from unittest import mock
         body = {"content": [{"type": "text", "text": '{"a": 1}'}],
                 "usage": {"input_tokens": None}}
         response = mock.MagicMock()
@@ -1723,9 +1704,8 @@ class TestSubscriptionSurfaces(unittest.TestCase):
         out of the plan's allowance. Summed under "metered", the run record
         would show dollars no account was charged; copilot's $0.04 was. A rung
         that really is metered still lands under charged."""
-        import dataclasses as _dc
         from runner.run import RunResult, _charge
-        metered = _dc.replace(tiers.BY_NAME["cli-haiku-4.5"], name="api-haiku",
+        metered = dataclasses.replace(tiers.BY_NAME["cli-haiku-4.5"], name="api-haiku",
                               billing="metered")
         result = RunResult(run_id="r")
         with unittest.mock.patch.dict(tiers.BY_NAME, {"api-haiku": metered}):
@@ -1739,7 +1719,6 @@ class TestSubscriptionSurfaces(unittest.TestCase):
     def test_an_agy_return_says_its_spend_is_unknown(self):
         """agy reports no price, so every agy return recorded $0 with nothing
         to say that zero meant "not reported" rather than free."""
-        import json
         with unittest.mock.patch.object(dispatch_mod.shutil, "which", return_value="/x"), \
              unittest.mock.patch.object(dispatch_mod.subprocess, "run",
                                         return_value=self._proc(json.dumps({
@@ -1851,8 +1830,6 @@ class TestSubscriptionSurfaces(unittest.TestCase):
         self.assertEqual(ret.model, "deepseek-v4-flash")
         copilot = TestCopilotSurface()._run(TestCopilotSurface()._events())
         self.assertEqual(copilot.model, "gpt-5.6-luna")
-        import io
-        import json
         response = unittest.mock.MagicMock()
         response.__enter__.return_value = io.BytesIO(json.dumps({
             "model": "claude-haiku-4.5",
@@ -1889,7 +1866,6 @@ class TestSubscriptionSurfaces(unittest.TestCase):
         opencode model id. Under the override only claude-cli rungs generate,
         while the verifier is still picked from every live surface, or the
         cross-family check would be lost."""
-        from runner import gate as gate_mod
         live = {"claude-cli", "opencode", "agy"}
         generator = _Replies(_passing)
         verifier = _Replies(lambda work: Return(work, {"ok": True}, "", True))
@@ -1990,7 +1966,6 @@ class TestRunLoop(unittest.TestCase):
     def test_the_dispatch_cap_is_never_exceeded(self):
         """Each batch was sized by the cap, not by what was left of it: five
         instances failing every attempt under a cap of 8 made 10 dispatches."""
-        from runner.run import Stop
         with _scratch_workspace():
             result = _execute(instances=[f"i{n}" for n in range(5)],
                               dispatcher_name="mock",
@@ -2004,8 +1979,6 @@ class TestRunLoop(unittest.TestCase):
         alike in their first 60 characters (or a deferred re-dispatch, which
         keeps its attempt number) overwrote each other, and verifier returns
         were never saved at all."""
-        import json
-        from runner import gate as gate_mod
         twins = ["x" * 60 + "-a", "x" * 60 + "-b"]
         verifier = _Replies(lambda work: Return(work, {"ok": True}, "", True))
         with _scratch_workspace(live={"kirocc"}) as root, \
@@ -2025,7 +1998,6 @@ class TestRunLoop(unittest.TestCase):
         """The answering model was never saved, and a return accepted with a
         caveat (spend unknown, model unknown so the family check was skipped)
         said so only inside 10-returns/, where the run record never looked."""
-        import json
         caveat = "(spend unknown, model unknown: session export failed)"
 
         def reply(work):
@@ -2052,7 +2024,6 @@ class TestRunLoop(unittest.TestCase):
         """Gate 2 was sent the record alone, and gate 3 the launch's question
         rather than the prompt the generator answered, so neither could tell
         whether the record answered the task it was given."""
-        from runner import gate as gate_mod
         verifier = _Replies(lambda work: Return(work, {"ok": True}, "", True))
         with _scratch_workspace(live={"claude-cli", "opencode", "agy"}), \
              unittest.mock.patch.object(dispatch_mod, "get", _Replies(_passing)), \
@@ -2086,7 +2057,6 @@ class TestRunLoop(unittest.TestCase):
         cited `path:line` exists, they reject honest locators they cannot
         open, filed against the generator. With the repo, gate 2 still checks
         existence."""
-        from runner import gate as gate_mod
         def prompt_for(generator, available=None):
             verifier = _Replies(lambda work: Return(work, {"ok": True}, "", True))
             with unittest.mock.patch.object(gate_mod, "for_tier", verifier):
@@ -2104,7 +2074,6 @@ class TestRunLoop(unittest.TestCase):
         """`--dispatch mock` built a ModelVerifier from the gate level alone, so
         a mock run at `checkable` or `full` started real, paid verifiers while
         the CLI promised it spent nothing."""
-        from runner import gate as gate_mod
         replies = _Replies(lambda work: Return(work, {"ok": True}, "", True))
         clean = {"defect_rate": 0.0, "stubborn_rate": 0.0}
         with _scratch_workspace(live={"kirocc"}) as root, \
