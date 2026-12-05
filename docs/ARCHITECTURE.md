@@ -139,7 +139,7 @@ never overwrite launches and the graph can never overwrite returns.
 |---|---|---|
 | `SCHEMA.md`, `SKILL.md`, `CONSTRAINTS.md` | **you** (or the meta-loop's diff, applied by you) | yes |
 | `00-launches/*.md` | **you** | yes |
-| `runner/*.py`, `ladder`, `tests/` | **you** | yes |
+| `ladder_runner/*.py`, `ladder`, `tests/` | **you** | yes |
 | `10-returns/<run-id>/` | the runner | no |
 | `20-graph/outcomes.jsonl` | the runner, **append-only** | **no** |
 | `20-graph/substrate.json` | `ladder probe` | no |

@@ -150,9 +150,9 @@ Re-probed 2026-10-09, `opencode run` (OpenCode Go) and `agy` (Antigravity)
 both answer and are on the ladder. The "dead" opencode row was a hang: with
 stdin inherited from a non-terminal parent, `opencode run` waits on it and
 never replies. Closing stdin fixed it — a substrate failure that had been
-recorded as an availability verdict. `runner/dispatch.py` records the rest of
-what each surface needed (a private server and a dedicated read-only agent for
-opencode; an empty directory for agy).
+recorded as an availability verdict. `ladder_runner/dispatch.py` records the
+rest of what each surface needed (a private server and a dedicated read-only
+agent for opencode; an empty directory for agy).
 
 Most of the ladder anyone would have written down from the catalogs does not
 exist. Worse, the dead surfaces fail in ways that *look like research
@@ -162,10 +162,10 @@ human can act on.
 
 Two consequences, both load-bearing:
 
-1. **Availability is probed, never assumed** (`runner/substrate.py`), and the
-   probe result is an artifact selection reads. "Dead" is a credential state,
-   not a property — the weekly probe is what will notice when a credential
-   starts working again.
+1. **Availability is probed, never assumed** (`ladder_runner/substrate.py`),
+   and the probe result is an artifact selection reads. "Dead" is a credential
+   state, not a property — the weekly probe is what will notice when a
+   credential starts working again.
 2. **Transport failure is a separate failure class from quality failure.** A
    timeout is retried *clean*; a gate rejection is retried *with the reason
    attached*. Telling an agent "your last attempt timed out" is noise that can
@@ -243,7 +243,7 @@ A model is worst at catching the errors it is most likely to make.
 
 This machine makes the fix nearly free. kirocc serves **two families — Claude
 and GPT-5.6 — from one localhost endpoint**, at 744–784 ms for the cheap rungs.
-So `counter_family()` in `runner/tiers.py` is a hard constraint, not a
+So `counter_family()` in `ladder_runner/tiers.py` is a hard constraint, not a
 preference: in the thin lane, work generated on a Claude rung is gated on a GPT
 rung and vice versa. In the thick lane, Claude work is gated on DeepSeek, GLM,
 Qwen or Gemini, and opencode work on another of its families or on Claude. The literature says it is mandatory; the substrate says it costs almost

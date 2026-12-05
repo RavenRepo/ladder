@@ -20,8 +20,8 @@ the lane is the larger cost term and the tier is the smaller one.
 | `thick` | `claude -p`, read-only `opencode`; `copilot` and `agy` verify only | ~22,800 input tokens (`claude -p`), ~1,200–1,900 (`opencode`) | anything that must read the repo or hold repo context (read-only: no edits, no shell) |
 
 Measured, not estimated, and recorded in `MEASURED_CONTEXT_WEIGHT` in
-`runner/substrate.py`. `ladder probe` reports what a `claude -p` call cost but
-doesn't re-measure the weights. To reproduce the `claude -p` figure, run
+`ladder_runner/substrate.py`. `ladder probe` reports what a `claude -p` call
+cost but doesn't re-measure the weights. To reproduce the `claude -p` figure, run
 `claude -p "Reply with exactly: OK" --output-format json --model <model>` and
 add up `input_tokens`, `cache_creation_input_tokens` and
 `cache_read_input_tokens` under `usage`; `total_cost_usd` is the dollar figure.
@@ -43,7 +43,8 @@ the capability can observe, not just what it costs.
 
 ```
 capability   a recurring class of work. THE primary node type.
-tier         a (surface, model) pair. Defined in runner/tiers.py, not here.
+tier         a (surface, model) pair. Defined in ladder_runner/tiers.py,
+             not here.
 gate         a check that can reject a return. Three automated stages plus a
              human, see below.
 constraint   a correction that carries forward. Lives in CONSTRAINTS.md.
@@ -107,8 +108,8 @@ opinion, and it would be rejected at gate 1.
 
 ## The tier ladder
 
-Defined in `runner/tiers.py` because it is executable and must stay in sync
-with the probe. Summary of the invariants it enforces:
+Defined in `ladder_runner/tiers.py` because it is executable and must stay in
+sync with the probe. Summary of the invariants it enforces:
 
 - A **tier is a (surface, model) pair**, never a model alone. The same model
   through two surfaces is two rungs with a 250× difference in fixed cost.
@@ -165,9 +166,9 @@ low confidence  -> escalate one rung, recorded as `deferred`
 high confidence -> nothing. Never a pass, never a tiebreak, never a threshold.
 ```
 
-`LOW_CONFIDENCE = 0.5` in `runner/gate.py`. The check runs **after** the real
-gates, so a confident wrong answer is still caught on its merits — confidence
-never substitutes for a check.
+`LOW_CONFIDENCE = 0.5` in `ladder_runner/gate.py`. The check runs **after**
+the real gates, so a confident wrong answer is still caught on its merits —
+confidence never substitutes for a check.
 
 A `deferred` outcome is **not counted against the rung**. Punishing an honest
 low-confidence signal would train the next model to overclaim, and overclaiming
@@ -218,8 +219,8 @@ reason having nothing to do with capability, for as long as the outage lasted.
 
 ## Thresholds
 
-Implemented in `runner/policy.py`. Changing them changes what "good enough"
-means, so they live in code where a diff shows up in review.
+Implemented in `ladder_runner/policy.py`. Changing them changes what "good
+enough" means, so they live in code where a diff shows up in review.
 
 ```
 MIN_SAMPLES    12     trials on a rung before it may become current

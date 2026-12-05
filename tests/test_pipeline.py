@@ -28,21 +28,21 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from runner import dispatch as dispatch_mod           # noqa: E402
-from runner import gate as gate_mod                   # noqa: E402
-from runner import launch as launch_mod               # noqa: E402
-from runner import policy as policy_mod               # noqa: E402
-from runner import run as run_mod                     # noqa: E402
-from runner import substrate as substrate_mod         # noqa: E402
-from runner import tiers                              # noqa: E402
-from runner.gate import (CHECKABLE, JUDGMENT, ModelVerifier,  # noqa: E402
-                         check_shape, run_gate)
-from runner.dispatch import Return, Work              # noqa: E402
-from runner.launch import parse                       # noqa: E402
-from runner.lint import lint, lint_all                # noqa: E402
-from runner.policy import Outcome, choose, tally      # noqa: E402
-from runner.run import Stop, execute                  # noqa: E402
-from runner.workspace import clean                    # noqa: E402
+from ladder_runner import dispatch as dispatch_mod           # noqa: E402
+from ladder_runner import gate as gate_mod                   # noqa: E402
+from ladder_runner import launch as launch_mod               # noqa: E402
+from ladder_runner import policy as policy_mod               # noqa: E402
+from ladder_runner import run as run_mod                     # noqa: E402
+from ladder_runner import substrate as substrate_mod         # noqa: E402
+from ladder_runner import tiers                              # noqa: E402
+from ladder_runner.gate import (CHECKABLE, JUDGMENT, ModelVerifier,  # noqa: E402
+                                check_shape, run_gate)
+from ladder_runner.dispatch import Return, Work              # noqa: E402
+from ladder_runner.launch import parse                       # noqa: E402
+from ladder_runner.lint import lint, lint_all                # noqa: E402
+from ladder_runner.policy import Outcome, choose, tally      # noqa: E402
+from ladder_runner.run import Stop, execute                  # noqa: E402
+from ladder_runner.workspace import clean                    # noqa: E402
 
 
 class _Replies:
@@ -255,7 +255,7 @@ class TestGate(unittest.TestCase):
         as a quality failure since it was written; before `verifier_transport`
         existed there was no way for that to be true.
         """
-        from runner.gate import VerifierResult
+        from ladder_runner.gate import VerifierResult
 
         class Outage:
             stage = CHECKABLE
@@ -272,7 +272,7 @@ class TestGate(unittest.TestCase):
     def test_a_verifier_rejection_on_the_merits_is_still_a_quality_failure(self):
         """The other side of it: a verifier that ANSWERED and said no must keep
         counting, or the fix above would hide every real rejection."""
-        from runner.gate import VerifierResult
+        from ladder_runner.gate import VerifierResult
 
         class Rejects:
             stage = CHECKABLE
@@ -396,7 +396,7 @@ class TestCopilotSurface(unittest.TestCase):
         that; the price never did.
         """
         import random
-        from runner.policy import choose
+        from ladder_runner.policy import choose
         for weights in ({"w_usd": 1.0}, {"w_tokens": 1.0}, {"w_seconds": 1.0}):
             names = [t.name for t in tiers.climb_order("thick", weights=weights)]
             self.assertNotIn("copilot-auto", names, weights)
@@ -708,7 +708,7 @@ class TestLearningAcrossRuns(unittest.TestCase):
     """
 
     def _simulate(self, tier_skill: dict[str, float], runs: int = 14) -> list[str]:
-        from runner.run import Stop, execute
+        from ladder_runner.run import Stop, execute
 
         chosen: list[str] = []
         with tempfile.TemporaryDirectory() as tmp:
@@ -717,11 +717,11 @@ class TestLearningAcrossRuns(unittest.TestCase):
             real_runs, real_returns = None, None
             try:
                 policy_mod.OUTCOMES = outcomes_path
-                from runner import run as run_mod
+                from ladder_runner import run as run_mod
                 real_runs, real_returns = run_mod.RUNS, run_mod.RETURNS
                 run_mod.RUNS = pathlib.Path(tmp) / "runs"
                 run_mod.RETURNS = pathlib.Path(tmp) / "returns"
-                from runner import gate as gate_mod
+                from ladder_runner import gate as gate_mod
                 real_queue = gate_mod.NEEDS_HUMAN
                 gate_mod.NEEDS_HUMAN = pathlib.Path(tmp) / "needs-human.md"
 
@@ -748,7 +748,7 @@ class TestLearningAcrossRuns(unittest.TestCase):
             finally:
                 policy_mod.OUTCOMES = real_outcomes
                 if real_runs is not None:
-                    from runner import run as run_mod
+                    from ladder_runner import run as run_mod
                     run_mod.RUNS, run_mod.RETURNS = real_runs, real_returns
         return chosen
 
@@ -833,7 +833,7 @@ class TestLint(unittest.TestCase):
     """Each of these is a defect that reached a live run before it was a rule."""
 
     def _launch(self, text):
-        from runner.launch import parse
+        from ladder_runner.launch import parse
         return parse(text, "probe")
 
     HEAD = ("---\ncapability: probe\nquestion: q\nlane: {lane}\n"
@@ -850,7 +850,7 @@ class TestLint(unittest.TestCase):
         on this machine happened to find.
         """
         import contextlib, json as _json, tempfile as _tf
-        from runner import substrate as _sub
+        from ladder_runner import substrate as _sub
 
         @contextlib.contextmanager
         def patched():
@@ -867,7 +867,7 @@ class TestLint(unittest.TestCase):
     def test_a_launch_whose_own_example_fails_gate_1_is_caught(self):
         """The defect that cost the first live run: a launch asking for
         evidence its own gate rejects."""
-        from runner.lint import lint
+        from ladder_runner.lint import lint
         text = self.HEAD.format(
             lane="thin", floor="sonnet-5", gate="script", attempts=2,
             ret='{"capability":"probe","instance":"x","claims":[{"statement":"s"}]}')
@@ -877,7 +877,7 @@ class TestLint(unittest.TestCase):
     def test_a_retry_with_nowhere_to_climb_is_caught(self):
         """Escalating from the top rung re-runs the same rung: a re-roll, not
         a correction."""
-        from runner.lint import lint
+        from ladder_runner.lint import lint
         text = self.HEAD.format(
             lane="thin", floor="opus-5", gate="script", attempts=2,
             ret='{"capability":"probe","instance":"x","claims":'
@@ -897,7 +897,7 @@ class TestLint(unittest.TestCase):
         the point of that rung, so the rule is now pinned where it still
         bites. The assertion names the gate 3 message specifically rather than
         the substring both messages share."""
-        from runner.lint import lint
+        from ladder_runner.lint import lint
         text = self.HEAD.format(
             lane="thin", floor="opus-4.5", gate="full", attempts=1,
             ret='{"capability":"probe","instance":"x","claims":'
@@ -914,7 +914,7 @@ class TestLint(unittest.TestCase):
         first quality retry climbs to rank 0/1 where gate 3 refuses and every
         record goes to a human. Checking the floor alone reports clean and
         discovers it one retry later, at full price."""
-        from runner.lint import lint
+        from ladder_runner.lint import lint
         text = self.HEAD.format(
             lane="thin", floor="haiku-4.5", gate="full", attempts=2,
             ret='{"capability":"probe","instance":"x","claims":'
@@ -930,8 +930,8 @@ class TestLint(unittest.TestCase):
         optional third-party binary, and the cheapest check in the workspace has
         to say so before a run spends anything."""
         import tempfile as _tf, json as _json, pathlib as _pl
-        from runner import substrate as _sub
-        from runner.lint import lint
+        from ladder_runner import substrate as _sub
+        from ladder_runner.lint import lint
         text = self.HEAD.format(
             lane="thick", floor="cli-sonnet-4.5", gate="checkable", attempts=1,
             ret='{"capability":"probe","instance":"x","claims":'
@@ -950,7 +950,7 @@ class TestLint(unittest.TestCase):
         In the thin lane a haiku-4.5 floor (rank 4) has gpt rungs at rank 2
         above it, so gate 3 has an admissible judge and the launch must NOT be
         flagged."""
-        from runner.lint import lint
+        from ladder_runner.lint import lint
         text = self.HEAD.format(
             lane="thin", floor="haiku-4.5", gate="full", attempts=1,
             ret='{"capability":"probe","instance":"x","claims":'
@@ -965,7 +965,7 @@ class TestLint(unittest.TestCase):
         dead, every return would go to a human, and the cheapest check in the
         workspace has to say so before a run spends anything. copilot and the
         opencode rungs being live must not hide it — they are all weaker."""
-        from runner.lint import lint
+        from ladder_runner.lint import lint
         everything_but_agy = {"claude-cli": True, "copilot": True,
                               "opencode": True, "agy": False}
         for floor in ("cli-opus-4.5", "cli-sonnet-4.5"):
@@ -1020,8 +1020,8 @@ class TestLint(unittest.TestCase):
         self.assertIn("lane must be thin or thick", out)
 
     def test_the_shipped_launch_lints_clean(self):
-        from runner.launch import load_launch
-        from runner.lint import lint
+        from ladder_runner.launch import load_launch
+        from ladder_runner.lint import lint
         self.assertEqual(lint(load_launch("triage-failures")), [])
 
 
@@ -1029,7 +1029,7 @@ class TestLaunchValidation(unittest.TestCase):
 
     def test_a_floor_tier_outside_its_lane_is_rejected(self):
         """Selection would find nothing and report a clean, empty success."""
-        from runner.launch import Launch
+        from ladder_runner.launch import Launch
         launch = Launch(name="x", capability="x", question="q", lane="thin",
                         floor_tier="cli-opus-4.5", instances=["a"],
                         prompt_template="{instance}")
@@ -1057,7 +1057,7 @@ class TestLaunchValidation(unittest.TestCase):
         self.assertEqual(launch.instances, ["-1 is out of range -", "--flag"])
 
     def test_irreversible_work_requires_the_full_gate(self):
-        from runner.launch import Launch
+        from ladder_runner.launch import Launch
         launch = Launch(name="x", capability="x", question="q", lane="thin",
                         floor_tier="opus-5", risk_class="irreversible",
                         gate="script", instances=["a"], prompt_template="{instance}")
@@ -1164,7 +1164,7 @@ class TestNoFakeCompletion(unittest.TestCase):
                             "evidence": "https://a.example/x"}]}
 
     def test_placeholder_markers_are_rejected(self):
-        from runner.gate import check_no_fake_completion
+        from ladder_runner.gate import check_no_fake_completion
         for marker in ("TODO: finish this", "added test.skip for now",
                        "raise NotImplementedError", "FIXME later",
                        "a stub implementation", "will implement later"):
@@ -1172,7 +1172,7 @@ class TestNoFakeCompletion(unittest.TestCase):
                             f"not caught: {marker}")
 
     def test_honest_work_passes(self):
-        from runner.gate import check_no_fake_completion
+        from ladder_runner.gate import check_no_fake_completion
         self.assertEqual(
             check_no_fake_completion(self._record("replaced the loop with a map")),
             [])
@@ -1182,7 +1182,7 @@ class TestNoFakeCompletion(unittest.TestCase):
         self.assertTrue(any("placeholder" in e for e in errors))
 
     def test_artifact_text_is_scanned_too(self):
-        from runner.gate import check_no_fake_completion
+        from ladder_runner.gate import check_no_fake_completion
         self.assertTrue(check_no_fake_completion(
             self._record("implemented the parser"),
             artifact_text="def parse():\n    raise NotImplementedError"))
@@ -1248,12 +1248,12 @@ class TestNoModuleLevelPathDefaults(unittest.TestCase):
     do not get read.
     """
 
-    WRITERS = [("runner.gate", "escalate"),
-               ("runner.policy", "record"),
-               ("runner.policy", "load"),
-               ("runner.substrate", "write_health"),
-               ("runner.substrate", "read_health"),
-               ("runner.substrate", "available")]
+    WRITERS = [("ladder_runner.gate", "escalate"),
+               ("ladder_runner.policy", "record"),
+               ("ladder_runner.policy", "load"),
+               ("ladder_runner.substrate", "write_health"),
+               ("ladder_runner.substrate", "read_health"),
+               ("ladder_runner.substrate", "available")]
 
     def test_no_writer_binds_its_path_at_import(self):
         import importlib
@@ -1271,7 +1271,7 @@ class TestNoModuleLevelPathDefaults(unittest.TestCase):
                 f"not affect it")
 
     def test_escalate_honours_a_redirected_module_global(self):
-        from runner import gate as gate_mod
+        from ladder_runner import gate as gate_mod
         with tempfile.TemporaryDirectory() as tmp:
             redirected = pathlib.Path(tmp) / "needs-human.md"
             real = gate_mod.NEEDS_HUMAN
@@ -1293,7 +1293,7 @@ class TestDeferralReachesTheHumanQueueAtTheTop(unittest.TestCase):
     """A record still unsure on the strongest rung is a person's decision."""
 
     def test_deferral_at_the_top_of_the_ladder_is_queued(self):
-        from runner import gate as gate_mod
+        from ladder_runner import gate as gate_mod
         with tempfile.TemporaryDirectory() as tmp:
             redirected = pathlib.Path(tmp) / "needs-human.md"
             real = gate_mod.NEEDS_HUMAN
@@ -1357,7 +1357,7 @@ class TestCleanKeepsDocumentation(unittest.TestCase):
     """
 
     def test_clean_spares_readmes_and_removes_the_rest(self):
-        from runner.workspace import clean
+        from ladder_runner.workspace import clean
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
             for directory in ("10-returns", "40-runs", "20-graph", "30-queries"):
@@ -1395,11 +1395,11 @@ class TestCleanKeepsDocumentation(unittest.TestCase):
         """A module-level default would bind at import and clean the real
         workspace instead — the same defect already found in gate.escalate()."""
         import inspect
-        from runner.workspace import clean
+        from ladder_runner.workspace import clean
         self.assertIsNone(inspect.signature(clean).parameters["root"].default)
 
     def test_clean_is_idempotent(self):
-        from runner.workspace import clean
+        from ladder_runner.workspace import clean
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(clean(pathlib.Path(tmp)), [])
 
@@ -1704,7 +1704,7 @@ class TestSubscriptionSurfaces(unittest.TestCase):
         out of the plan's allowance. Summed under "metered", the run record
         would show dollars no account was charged; copilot's $0.04 was. A rung
         that really is metered still lands under charged."""
-        from runner.run import RunResult, _charge
+        from ladder_runner.run import RunResult, _charge
         metered = dataclasses.replace(tiers.BY_NAME["cli-haiku-4.5"], name="api-haiku",
                               billing="metered")
         result = RunResult(run_id="r")
@@ -1737,7 +1737,7 @@ class TestSubscriptionSurfaces(unittest.TestCase):
         """With no history the policy runs at the declared floor, so a
         verifier-only floor was routed work on its first dispatch — agy
         generating in an empty directory about a repo it cannot see."""
-        from runner.launch import Launch
+        from ladder_runner.launch import Launch
         for floor in ("agy-gemini-3.1-pro", "copilot-auto"):
             launch = Launch(name="x", capability="x", question="q", lane="thick",
                             floor_tier=floor, instances=["a"],
@@ -1751,7 +1751,7 @@ class TestSubscriptionSurfaces(unittest.TestCase):
         quality failure against the generator. With agy the only live
         counter-family surface, gate 2 must have no verifier, and lint must
         say so before the run."""
-        from runner.lint import lint
+        from ladder_runner.lint import lint
         for tier in tiers.in_lane("thick"):
             picked = ModelVerifier(CHECKABLE).pick(tier.name)
             if picked:
@@ -1762,7 +1762,7 @@ class TestSubscriptionSurfaces(unittest.TestCase):
             lane="thick", floor="cli-opus-4.5", gate="checkable", attempts=1,
             ret='{"capability":"probe","instance":"x","claims":'
                 '[{"statement":"s","evidence":"src/a.py:1"}]}')
-        from runner.launch import parse
+        from ladder_runner.launch import parse
         with TestLint()._health({"claude-cli": True, "agy": True,
                                  "copilot": False, "opencode": False}):
             findings = lint(parse(text, "probe"))
@@ -1805,7 +1805,7 @@ class TestSubscriptionSurfaces(unittest.TestCase):
         Whether opencode then honours it over a repo's config is opencode's
         behaviour, which only a live run can show."""
         import json
-        from runner.substrate import OPENCODE_AGENT
+        from ladder_runner.substrate import OPENCODE_AGENT
         _, calls = self._opencode(self._stream(['{"a": 1}']), self._export())
         argv, kwargs = calls[0]
         self.assertEqual(argv[argv.index("--agent") + 1], OPENCODE_AGENT)
@@ -1844,7 +1844,7 @@ class TestSubscriptionSurfaces(unittest.TestCase):
         """Gate calls spend — gate 3 on claude-cli work is a 14.5k-token agy
         call — and none of it reached RunResult. Invariant 6."""
         from unittest import mock
-        from runner import gate as gate_mod
+        from ladder_runner import gate as gate_mod
 
         class Paid:
             def run(self, items):

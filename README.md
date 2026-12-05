@@ -193,7 +193,7 @@ Checklist before a first real run:
 
 `ladder` talks to models through **surfaces** -- an HTTP endpoint or a CLI harness.
 
-The default thin-lane surface is `kirocc`, the name this project gives a local HTTP proxy at `127.0.0.1:3456` that speaks the Anthropic Messages API (`POST /v1/messages`, plus `GET /v1/models` for the probe) and serves Claude and GPT models. `ladder` sends it no API key. To point the thin lane at another server that speaks the same API without a key, change `KIROCC_BASE` in `runner/substrate.py` and the model ids of the thin-lane rungs in `runner/tiers.py`. [Ollama](https://ollama.com/), [vLLM](https://github.com/vllm-project/vllm) and [LiteLLM](https://github.com/BerriAI/litellm) can serve it if the version you run has an Anthropic-compatible `/v1/messages` endpoint. A server with a different API, such as OpenAI's `/v1/chat/completions`, needs its own surface: see [CONTRIBUTING.md](CONTRIBUTING.md#add-a-surface).
+The default thin-lane surface is `kirocc`, the name this project gives a local HTTP proxy at `127.0.0.1:3456` that speaks the Anthropic Messages API (`POST /v1/messages`, plus `GET /v1/models` for the probe) and serves Claude and GPT models. `ladder` sends it no API key. To point the thin lane at another server that speaks the same API without a key, change `KIROCC_BASE` in `ladder_runner/substrate.py` and the model ids of the thin-lane rungs in `ladder_runner/tiers.py`. [Ollama](https://ollama.com/), [vLLM](https://github.com/vllm-project/vllm) and [LiteLLM](https://github.com/BerriAI/litellm) can serve it if the version you run has an Anthropic-compatible `/v1/messages` endpoint. A server with a different API, such as OpenAI's `/v1/chat/completions`, needs its own surface: see [CONTRIBUTING.md](CONTRIBUTING.md#add-a-surface).
 
 The thick lane has four surfaces, all CLIs billed as subscription quota, with two exceptions: `claude -p` on an API key spends dollars, and `copilot` charges each premium request at GitHub's overage rate once the plan's monthly allowance is used up.
 
@@ -204,7 +204,7 @@ The thick lane has four surfaces, all CLIs billed as subscription quota, with tw
 | `agy` (Antigravity) | Gemini | gate 3 judge only, run without the repo | ~14,500 tokens |
 | `copilot` | whatever its router picks | gate 2 verifier only; never gate 3 | ~15,700 tokens |
 
-`opencode` is forced read-only by a dedicated agent injected per dispatch on a private `--standalone` server. `agy` cannot be made read-only from its CLI, so it never generates and never sees the repo. `CLAUDE_CLI_BILLING` in `runner/tiers.py` says whether `claude -p` spends dollars (API key) or quota (subscription); run records report the two separately. They count copilot as subscription quota: its premium requests come from the plan's allowance, and its dollar figure is one request at the overage rate, as an API-equivalent price. agy reports no price, so its spend is reported as unknown.
+`opencode` is forced read-only by a dedicated agent injected per dispatch on a private `--standalone` server. `agy` cannot be made read-only from its CLI, so it never generates and never sees the repo. `CLAUDE_CLI_BILLING` in `ladder_runner/tiers.py` says whether `claude -p` spends dollars (API key) or quota (subscription); run records report the two separately. They count copilot as subscription quota: its premium requests come from the plan's allowance, and its dollar figure is one request at the overage rate, as an API-equivalent price. agy reports no price, so its spend is reported as unknown.
 
 ---
 

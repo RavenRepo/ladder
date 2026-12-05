@@ -17,8 +17,8 @@ specific and guessing at it produces confidently wrong edits.
 2. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — the flowchart, the module
    map, which module owns which decision, and how to extend each part.
 3. [docs/principles.md](docs/principles.md) — why. Read this before changing
-   anything in `runner/gate.py` or `runner/policy.py`; most of what looks like
-   an arbitrary choice there is load-bearing and cited.
+   anything in `ladder_runner/gate.py` or `ladder_runner/policy.py`; most of
+   what looks like an arbitrary choice there is load-bearing and cited.
 4. `tests/test_pipeline.py` — **every test docstring names the defect it
    prevents.** This is the fastest route to understanding the constraints.
 
@@ -76,14 +76,15 @@ No build step, no dependencies outside the standard library. Python 3.11+.
 ## Where things live
 
 ```
-ladder              the CLI
-runner/substrate.py probe: what is reachable, and what it costs to reach
-runner/tiers.py     the ladder: rungs, costs, climb order, cross-family pairing
-runner/policy.py    the learning: gate verdicts in, tier choice out
-runner/dispatch.py  adapters: kirocc (thin); claude -p, opencode (thick);
-                    copilot, agy (thick, verifier only); mock
-runner/gate.py      three automated stages plus a human, cheapest first
-runner/launch.py    launch parsing and validation
-runner/lint.py      launches checked against the gate that will judge them
-runner/run.py       the loop
+ladder                     the CLI
+ladder_runner/substrate.py probe: what is reachable, and what it costs
+ladder_runner/tiers.py     the ladder: rungs, costs, climb order,
+                           cross-family pairing
+ladder_runner/policy.py    the learning: gate verdicts in, tier choice out
+ladder_runner/dispatch.py  adapters: kirocc (thin); claude -p, opencode
+                           (thick); copilot, agy (thick, verifier only); mock
+ladder_runner/gate.py      three automated stages plus a human, cheapest first
+ladder_runner/launch.py    launch parsing and validation
+ladder_runner/lint.py      launches checked against the gate that judges them
+ladder_runner/run.py       the loop
 ```

@@ -25,7 +25,8 @@ The default configuration ships with five surfaces:
 `kirocc` is the name used in this project for the thin-lane HTTP endpoint. Any
 server that speaks the Anthropic Messages API (`/v1/messages`, and `/v1/models`
 for the probe) without an API key can stand in for it: change `KIROCC_BASE` in
-`runner/substrate.py` and the thin-lane rungs' model ids in `runner/tiers.py`.
+`ladder_runner/substrate.py` and the thin-lane rungs' model ids in
+`ladder_runner/tiers.py`.
 
 Why it matters: reaching `haiku-4.5` through `kirocc` costs **91 input tokens**.
 Reaching *the same model* through `claude-cli` costs **22,810**, because the
@@ -293,8 +294,8 @@ play:
 
 Run records keep the two kinds of `usd` apart: dollars charged, and
 subscription quota at its API-equivalent price. `claude-cli` is `subscription`
-unless `CLAUDE_CLI_BILLING` in `runner/tiers.py` says you are on an API key.
-`agy` reports no price, so its spend is reported as unknown.
+unless `CLAUDE_CLI_BILLING` in `ladder_runner/tiers.py` says you are on an API
+key. `agy` reports no price, so its spend is reported as unknown.
 
 `kirocc` costs **$0.00** — it's subscription-backed. So if you optimise for
 dollars on a kirocc launch, **every rung scores zero** and the ladder becomes

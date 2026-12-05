@@ -36,8 +36,9 @@ look right but break invariants. Read these three, in this order:
    flowchart, which module owns which decision, how to extend each part.
    10 minutes.
 3. **[docs/principles.md](docs/principles.md)** — *why*. Read this before
-   changing anything in `runner/gate.py` or `runner/policy.py`; most of what
-   looks like an arbitrary choice there is load-bearing and cited. 25 minutes.
+   changing anything in `ladder_runner/gate.py` or `ladder_runner/policy.py`;
+   most of what looks like an arbitrary choice there is load-bearing and
+   cited. 25 minutes.
 
 Then skim `tests/test_pipeline.py`. Every test docstring names the defect it
 prevents — that's the fastest route to understanding the constraints.
@@ -109,20 +110,20 @@ invariant 3". Do not break any of them without reading the rationale in
 
 ### Add a model
 
-Add a `Tier(...)` to `LADDER` in `runner/tiers.py`. Set `family` correctly —
-it is what the cross-family constraint keys on. Run the tests; the invariant
-tests sweep every rung, so a badly ranked or mis-familied addition fails
-immediately.
+Add a `Tier(...)` to `LADDER` in `ladder_runner/tiers.py`. Set `family`
+correctly — it is what the cross-family constraint keys on. Run the tests; the
+invariant tests sweep every rung, so a badly ranked or mis-familied addition
+fails immediately.
 
 ### Add a surface
 
-1. Write a `probe_*()` function in `runner/substrate.py` that sends one real
-   request and returns health data, and record the surface's measured fixed
-   context in `MEASURED_CONTEXT_WEIGHT` there.
+1. Write a `probe_*()` function in `ladder_runner/substrate.py` that sends
+   one real request and returns health data, and record the surface's
+   measured fixed context in `MEASURED_CONTEXT_WEIGHT` there.
 2. Add it to `probe_all()`.
-3. Write a dispatcher class in `runner/dispatch.py` with a
+3. Write a dispatcher class in `ladder_runner/dispatch.py` with a
    `run(works) -> [Return]` method, and register it in `DISPATCHERS`.
-4. Add tiers pointing at the new surface in `runner/tiers.py`. Set each
+4. Add tiers pointing at the new surface in `ladder_runner/tiers.py`. Set each
    tier's `billing` (`metered` or `subscription`), and if the surface serves
    more than one model family, add it to `MULTI_FAMILY_SURFACES`.
 5. If the surface may generate work, add it to the `--dispatch` choices in
@@ -136,15 +137,15 @@ distinction wrong is the one way to corrupt the learning substrate.
 **Note on `kirocc`:** the existing thin-lane surface talks to a local HTTP
 proxy at `127.0.0.1:3456` that speaks the Anthropic Messages API
 (`/v1/messages`). To use another server that speaks that API, change
-`KIROCC_BASE` in `runner/substrate.py` and the thin-lane model ids in
-`runner/tiers.py`. A server with a different API needs its own surface, added
-with the steps above.
+`KIROCC_BASE` in `ladder_runner/substrate.py` and the thin-lane model ids in
+`ladder_runner/tiers.py`. A server with a different API needs its own
+surface, added with the steps above.
 
 ### Add a gate stage
 
 Gates are callables returning `(ok, reasons, retryable, verifier_tier)`.
-Insert the new stage into `run_gate()` in `runner/gate.py` **in cost order** —
-the ladder's economics depend on free checks running first.
+Insert the new stage into `run_gate()` in `ladder_runner/gate.py` **in cost
+order** — the ladder's economics depend on free checks running first.
 
 ### Add a capability (write a launch)
 

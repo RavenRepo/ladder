@@ -10,9 +10,10 @@ stages the deletion without comment. It happened twice here before anyone
 noticed, leaving two directories in the repository with no explanation of what
 wrote them or why they must not be edited by hand.
 
-So removal is a function with an explicit keep-list, it lives in `runner/`
-rather than in the CLI — the CLI parses arguments and prints, it does not decide
-things — and it has a test that fails if a README ever disappears again.
+So removal is a function with an explicit keep-list, it lives in
+`ladder_runner/` rather than in the CLI — the CLI parses arguments and prints,
+it does not decide things — and it has a test that fails if a README ever
+disappears again.
 """
 
 from __future__ import annotations
