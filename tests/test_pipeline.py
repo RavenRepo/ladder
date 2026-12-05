@@ -1053,6 +1053,15 @@ class TestLint(unittest.TestCase):
                         nothing_live)
         self.assertEqual(unknown, [])
 
+    def test_tiers_marks_every_surface_dead_when_none_was_found_live(self):
+        """`ladder tiers` read a probe that found nothing live as no probe at
+        all, and marked no rung dead."""
+        for surfaces, dead in (({}, True), (None, False)):
+            out = io.StringIO()
+            with self._health(surfaces), contextlib.redirect_stdout(out):
+                self.assertEqual(cli_mod.main(["tiers"]), 0)
+            self.assertEqual("(surface dead)" in out.getvalue(), dead, surfaces)
+
     def test_gate_full_is_clean_where_a_peer_or_stronger_judge_exists(self):
         """The other half of the rule, so it does not become a blanket refusal.
         In the thin lane a haiku-4.5 floor (rank 4) has gpt rungs at rank 2

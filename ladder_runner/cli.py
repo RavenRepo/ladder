@@ -88,7 +88,7 @@ def cmd_probe(args) -> int:
 def cmd_tiers(args) -> int:
     """Print the ladder as the policy sees it, under the weights you pass."""
     weights = _weights(args)
-    live = set(substrate_mod.available() or ())
+    live = substrate_mod.available()
     for lane in ("thin", "thick"):
         print(f"\n{BOLD}{lane} lane{OFF}" if sys.stdout.isatty() else f"\n{lane} lane")
         print(f"  {'rung':<20} {'family':<8} {'rank':<5} {'usd':>8} "
@@ -100,7 +100,8 @@ def cmd_tiers(args) -> int:
         routable = tiers_mod.climb_order(lane, weights=weights)
         held_back = [t for t in tiers_mod.in_lane(lane) if t.verifier_only]
         for tier in routable + held_back:
-            state = "" if not live or tier.surface in live else _c("  (surface dead)", RED)
+            # No health record is unknown; a recorded empty set is nothing live.
+            state = "" if live is None or tier.surface in live else _c("  (surface dead)", RED)
             if tier.verifier_only:
                 state += _c("  (verifier only — never routed work)", DIM)
             print(f"  {tier.name:<20} {tier.family:<8} {tier.rank:<5} "
