@@ -1038,6 +1038,21 @@ class TestLint(unittest.TestCase):
             findings = lint(self._launch(text))
         self.assertTrue(any("did not find live" in f for f in findings), findings)
 
+    def test_a_recorded_empty_health_is_nothing_live_and_no_record_is_unknown(self):
+        """Lint read a probe that found nothing live as no probe at all, so it
+        passed a launch that `plan` and `run` would dispatch nothing for."""
+        text = self.HEAD.format(
+            lane="thick", floor="cli-haiku-4.5", gate="full", attempts=1,
+            ret='{"capability":"probe","instance":"x","claims":'
+                '[{"statement":"s","evidence":"src/a.py:1"}]}')
+        with self._health({}):
+            nothing_live = lint(self._launch(text))
+        with self._health(None):
+            unknown = lint(self._launch(text))
+        self.assertTrue([f for f in nothing_live if "did not find live" in f],
+                        nothing_live)
+        self.assertEqual(unknown, [])
+
     def test_gate_full_is_clean_where_a_peer_or_stronger_judge_exists(self):
         """The other half of the rule, so it does not become a blanket refusal.
         In the thin lane a haiku-4.5 floor (rank 4) has gpt rungs at rank 2

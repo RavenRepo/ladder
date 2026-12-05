@@ -69,11 +69,12 @@ def lint(launch: Launch) -> list[str]:
         # is answering a different question from the one the run will ask.
         # Without this the thick lane's whole gate hangs on one optional
         # third-party binary and the cheapest check in the workspace is silent
-        # about it.
-        live = set(substrate.available() or ())
+        # about it. No health record is unknown and leaves every rung in; a
+        # recorded empty set is nothing live, as `choose()` reads it.
+        live = substrate.available()
         for here in generators:
             others = [t for t in counter_family(here.name)
-                      if not live or t.surface in live]
+                      if live is None or t.surface in live]
             # Gate 2 checks that cited locators exist, so a rung that runs
             # without the repo cannot serve it — `ModelVerifier.pick` skips
             # those, and the linter has to ask the same question.
