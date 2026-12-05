@@ -423,4 +423,3 @@ def main(argv: list[str] | None = None) -> int:
     except (LaunchError, workspace_mod.OutsideWorkspace) as exc:
         print(f"ladder {args.command}: {exc}", file=sys.stderr)
         return 2
-
