@@ -70,6 +70,10 @@ class Verdict:
     # classification time and a verifier-side outage is filed against the rung
     # that produced a perfectly good record.
     verifier_transport: bool = False
+    # True when no verifier could judge the record: none admissible, gate 3
+    # refusing, an inadmissible answer, or a verdict outside the schema. That
+    # says nothing about the generator, and retrying it changes nothing.
+    unverified: bool = False
 
     @property
     def reason_text(self) -> str:
@@ -100,6 +104,11 @@ class Verdict:
             # so in a comment since it was written; this is the field that lets
             # it be true.
             return "transport"
+        if self.unverified:
+            # Not the generator's failure, so it stays out of the pass rate
+            # like transport; not an outage, so it goes to a person instead of
+            # being retried against a ladder that has no admissible judge.
+            return "unverified"
         if self.ret.record is None:
             return "malformed"
         return "quality"
@@ -324,6 +333,7 @@ class VerifierResult(typing.NamedTuple):
     retryable: bool
     tier: str | None = None
     transport: bool = False
+    unverified: bool = False
 
 
 class ModelVerifier:
@@ -410,9 +420,9 @@ class ModelVerifier:
                     f"{ret.work.tier!r}. A weaker judge would pass exactly the "
                     f"errors this gate exists to catch (arXiv:2509.17995), so "
                     f"this needs a human."
-                ], False, None)
+                ], False, None, unverified=True)
             return VerifierResult(False, ["no cross-family verifier rung is available"],
-                                  True, None)
+                                  False, None, unverified=True)
 
         if self.stage == CHECKABLE:
             prompt = CHECKABLE_PROMPT + json.dumps(ret.record, indent=2)
@@ -444,7 +454,7 @@ class ModelVerifier:
             # refusal instead, which is the existing precedent for "nothing on
             # this ladder may judge this, so a human must".
             return VerifierResult(False, [f"verifier inadmissible: {reply.error}"],
-                                  False, tier)
+                                  False, tier, unverified=True)
         if reply.transport_error:
             # The verifier never answered. That says nothing about the record,
             # so it must not be recorded as a quality failure.
@@ -455,12 +465,11 @@ class ModelVerifier:
         # `ok` must be a real boolean. "false", "no" and [false] are all truthy,
         # and reading them as a pass marks verified what the verifier rejected.
         if not isinstance(verdict, dict) or not isinstance(verdict.get("ok"), bool):
-            # NOT marked transport: it answered, just not in the schema. That
-            # still says nothing about the record, so filing it against the
-            # generator is arguably wrong too — but it is a different argument
-            # from an outage and is left for a human to settle.
+            # NOT transport: it answered, just not in the schema. That still
+            # says nothing about the record, so it is not filed against the
+            # generator either. A person settles it.
             return VerifierResult(False, ["verifier did not return the verdict schema"],
-                                  True, tier)
+                                  False, tier, unverified=True)
         if verdict["ok"]:
             return VerifierResult(True, [], False, tier)
         reasons = verdict.get("reasons") or ["verifier rejected without a reason"]
@@ -517,13 +526,15 @@ def run_gate(ret: Return, *, checkable=None, judgment=None,
     outcome = _as_result(checkable(ret, constraints=constraints, task=task))
     if not outcome.ok:
         return Verdict(ret, CHECKABLE, False, outcome.reasons, outcome.retryable,
-                       outcome.tier, verifier_transport=outcome.transport)
+                       outcome.tier, verifier_transport=outcome.transport,
+                       unverified=outcome.unverified)
 
     judgment = judgment or NullVerifier(JUDGMENT)
     outcome = _as_result(judgment(ret, constraints=constraints, task=task))
     if not outcome.ok:
         return Verdict(ret, JUDGMENT, False, outcome.reasons, outcome.retryable,
-                       outcome.tier, verifier_transport=outcome.transport)
+                       outcome.tier, verifier_transport=outcome.transport,
+                       unverified=outcome.unverified)
 
     # Last, and only in the one admissible direction: a model that says it is
     # unsure gets escalated rather than believed. Checked AFTER the real gates
@@ -542,7 +553,10 @@ def run_gate(ret: Return, *, checkable=None, judgment=None,
 
 def escalate(verdicts: list[Verdict], run_id: str,
              path: pathlib.Path | None = None) -> int:
-    """Append twice-failed work to the human queue.
+    """Append work the gate could not settle to the human queue.
+
+    Three ways in: a quality failure on the last attempt, a deferral at the
+    top of the ladder, and work no verifier could judge (`unverified`).
 
     `path` is resolved at CALL time. A module-level default freezes it at
     import, so a caller that redirects NEEDS_HUMAN — a test, a scratch run, a
@@ -559,7 +573,7 @@ def escalate(verdicts: list[Verdict], run_id: str,
     # exactly the case a person has to decide.
     path = path or NEEDS_HUMAN
     actionable = [v for v in verdicts
-                  if v.failure_class in ("quality", "deferred")]
+                  if v.failure_class in ("quality", "deferred", "unverified")]
     if not actionable:
         return 0
 
@@ -567,8 +581,10 @@ def escalate(verdicts: list[Verdict], run_id: str,
     existing = path.read_text(encoding="utf-8") if path.exists() else ""
     lines = []
     if not existing.strip():
-        lines.append("# needs-human\n\nWork that failed the gate twice. "
-                     "Decide it, write the decision under the entry, and move on.\n")
+        lines.append("# needs-human\n\nWork the gate could not settle: failed "
+                     "twice, still unsure at the top of the ladder, or unverified "
+                     "because nothing on the ladder could judge it. Decide it, "
+                     "write the decision under the entry, and move on.\n")
     for verdict in actionable:
         work = verdict.ret.work
         lines.append(
@@ -576,7 +592,8 @@ def escalate(verdicts: list[Verdict], run_id: str,
             f"- run: `{run_id}`\n"
             f"- tier: `{work.tier}`"
             + (f" · verifier: `{verdict.verifier_tier}`" if verdict.verifier_tier else "")
-            + f"\n- failed at gate: **{verdict.stage}** after {work.attempt} attempts\n"
+            + f"\n- failed at gate: **{verdict.stage}** ({verdict.failure_class}) "
+            f"after {work.attempt} attempts\n"
             f"- reason: {verdict.reason_text}\n\n"
             f"**Decision:** _(yours)_\n"
         )

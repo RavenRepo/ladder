@@ -49,6 +49,7 @@ class RunResult:
     quality_failed: int = 0
     transport_failed: int = 0
     malformed: int = 0
+    unverified: int = 0            # no verifier could judge it: to a human
     escalated: int = 0
     cost_usd: float = 0.0          # dollars actually charged
     # API-equivalent price of subscription quota spent. Kept apart from
@@ -239,6 +240,13 @@ def execute(*, name: str, capability: str, lane: str, floor_tier: str,
                         result.unfinished.append(ret.work.instance)
                     continue
 
+                if klass == "unverified":
+                    # Nothing on the ladder could judge the record. Retrying the
+                    # generator changes nothing, so a person decides.
+                    result.unverified += 1
+                    verdicts_for_queue.append(verdict)
+                    continue
+
                 if klass == "malformed":
                     # Not retried, not escalated — but recorded, because it
                     # spent a dispatch and the meta-review must be able to see
@@ -247,7 +255,7 @@ def execute(*, name: str, capability: str, lane: str, floor_tier: str,
                     continue
 
                 result.quality_failed += 1
-                if ret.work.attempt < stop.max_attempts:
+                if ret.work.attempt < stop.max_attempts and verdict.retryable:
                     # Retried WITH the reason, one rung up. Passing the reason
                     # back is what turns a retry into a correction; climbing is
                     # what stops it being the same coin flipped twice.
@@ -358,6 +366,7 @@ def write_record(result: RunResult, *, capability: str, lane: str,
         f"| quality failed | {result.quality_failed} |",
         f"| transport failed | {result.transport_failed} |",
         f"| malformed | {result.malformed} |",
+        f"| unverified, sent to a human | {result.unverified} |",
         f"| **total dispatched** | **{result.dispatched}** |",
         f"| of which exploring one rung cheaper | {result.explored} |",
         f"| escalated on the agent's own low confidence | {result.deferred} |",

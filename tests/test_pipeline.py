@@ -289,13 +289,37 @@ class TestGate(unittest.TestCase):
 
     def test_no_verifier_available_fails_closed(self):
         """Passing a record because no verifier was reachable would mark it
-        verified on the strength of an outage."""
-        verifier = ModelVerifier(CHECKABLE, available=set())
-        ok, reasons, retryable, tier, _ = verifier(
-            Return(Work("c", "i", "p", "haiku-4.5"), self.GOOD, "", True))
-        self.assertFalse(ok)
-        self.assertIsNone(tier)
-        self.assertTrue(retryable)
+        verified on the strength of an outage. Nor is it the generator's
+        failure: it is unverified, and retrying the generator changes nothing."""
+        verdict = run_gate(
+            Return(Work("c", "i", "p", "haiku-4.5"), self.GOOD, "", True),
+            checkable=ModelVerifier(CHECKABLE, available=set()))
+        self.assertFalse(verdict.ok)
+        self.assertIsNone(verdict.verifier_tier)
+        self.assertFalse(verdict.retryable)
+        self.assertEqual(verdict.failure_class, "unverified")
+
+    def test_every_way_a_verifier_cannot_judge_is_unverified(self):
+        """No admissible gate 2 verifier, gate 3 refusing, an inadmissible
+        verifier, and a verdict outside the schema were all filed as quality
+        failures against the generator, whose record nobody had judged."""
+        from runner import gate as gate_mod
+        good = Return(Work("c", "i", "p", "haiku-4.5"), self.GOOD, "", True)
+        top = Return(Work("c", "i", "p", "opus-5"), self.GOOD, "", True)
+        verdicts = {
+            "no gate 2 verifier": run_gate(
+                good, checkable=ModelVerifier(CHECKABLE, available=set())),
+            "gate 3 refuses": run_gate(top, judgment=ModelVerifier(JUDGMENT)),
+        }
+        for name, reply in (
+                ("inadmissible", lambda w: Return(w, None, "", False, "claude",
+                                                  inadmissible=True)),
+                ("malformed verdict", lambda w: Return(w, {"ok": "yes"}, "", True))):
+            with unittest.mock.patch.object(gate_mod, "for_tier", _Replies(reply)):
+                verdicts[name] = run_gate(good, checkable=ModelVerifier(CHECKABLE))
+        for name, verdict in verdicts.items():
+            self.assertEqual(verdict.failure_class, "unverified", name)
+            self.assertFalse(verdict.retryable, name)
 
 
 class TestCopilotSurface(unittest.TestCase):
@@ -483,24 +507,21 @@ class TestCopilotSurface(unittest.TestCase):
         """Mirrors gate 3's refusal. If GitHub adds a Claude model to the auto
         router, thick-lane gate 2 stops verifying — that must surface, not be
         retried clean and filed as transport noise where nothing reads it."""
-        from runner.gate import VerifierResult
-
-        class Inadmissible:
-            stage = CHECKABLE
-
-            def __call__(self, ret, **_):
-                return VerifierResult(
-                    False, ["verifier inadmissible: copilot routed to "
-                            "'claude-sonnet-4.5', which is Claude family"],
-                    False, "copilot-auto")
-
-        gen = Return(Work("c", "i", "p", "cli-opus-4.5"),
-                     {"capability": "c", "instance": "i",
-                      "claims": [{"statement": "s", "evidence": "src/a.py:1"}]},
-                     "", True)
-        verdict = run_gate(gen, checkable=Inadmissible())
-        self.assertFalse(verdict.retryable)
-        self.assertNotEqual(verdict.failure_class, "transport")
+        from runner import gate as gate_mod
+        generator = _Replies(_passing)
+        inadmissible = _Replies(lambda work: Return(
+            work, None, "", False,
+            "copilot routed to 'claude-sonnet-4.5', which is Claude family",
+            inadmissible=True))
+        with _scratch_workspace(live={"claude-cli", "copilot"}) as root, \
+             unittest.mock.patch.object(dispatch_mod, "get", generator), \
+             unittest.mock.patch.object(gate_mod, "for_tier", inadmissible):
+            result = _execute(lane="thick", floor_tier="cli-opus-4.5",
+                              gate_level="checkable")
+            queue = (root / "needs-human.md").read_text()
+        self.assertEqual(len(generator.calls), 1, "the generator was retried")
+        self.assertEqual((result.unverified, result.escalated), (1, 1))
+        self.assertIn("claude-sonnet-4.5", queue)
 
     def test_input_tokens_cover_the_whole_dispatch_not_the_last_call(self):
         """`lastCallInputTokens` is the tail of a multi-turn dispatch, and the
@@ -983,15 +1004,25 @@ class TestNoWeakJudgeOnStrongWork(unittest.TestCase):
                     f"on {tier.name} (rank {tier.rank})")
 
     def test_refusing_routes_to_a_human_and_is_not_retried(self):
-        """Retrying changes nothing: no rung on the ladder may judge this."""
-        ok, reasons, retryable, tier, _ = ModelVerifier(JUDGMENT)(
-            Return(Work("c", "i", "p", "opus-5"),
-                   {"capability": "c", "instance": "i",
-                    "claims": [{"statement": "s", "evidence": "https://a.example/x"}]},
-                   "", True))
-        self.assertFalse(ok)
-        self.assertFalse(retryable)
-        self.assertIsNone(tier)
+        """Retrying changes nothing: no rung on the ladder may judge this. The
+        run ignored `retryable` and charged the generator a quality failure:
+        three opus-5 instances cost six dispatches and six gate 2 calls, and
+        every one was recorded against opus-5."""
+        from runner import gate as gate_mod
+        generator = _Replies(_passing)
+        verifier = _Replies(lambda work: Return(work, {"ok": True}, "", True))
+        with _scratch_workspace(live={"kirocc"}) as root, \
+             unittest.mock.patch.object(dispatch_mod, "get", generator), \
+             unittest.mock.patch.object(gate_mod, "for_tier", verifier):
+            result = _execute(floor_tier="opus-5", gate_level="full",
+                              instances=["a", "b", "c"])
+            verdicts = {o.verdict for o in policy_mod.load()}
+            queue = (root / "needs-human.md").read_text()
+        self.assertEqual(len(generator.calls), 3, "the generator was retried")
+        self.assertEqual(len(verifier.calls), 3)
+        self.assertEqual((result.unverified, result.quality_failed), (3, 0))
+        self.assertEqual(verdicts, {"unverified"})
+        self.assertEqual(queue.count("(unverified)"), 3)
 
     def test_gate_2_may_still_use_a_cheap_rung_on_the_top_rung(self):
         """Checkable claims do not need strength — that is the whole point of
@@ -1059,6 +1090,18 @@ class TestLowConfidenceDeferral(unittest.TestCase):
                      {"capability": "c", "instance": "i", "claims": [],
                       "confidence": 1.0}, "", True)
         self.assertFalse(run_gate(bad).ok)
+
+    def test_policy_reports_deferred_and_unverified_apart_from_transport(self):
+        """`ladder policy` printed deferrals as transport, so an operator
+        reading it saw an outage where the agents had said they were unsure."""
+        rows = ([Outcome("c", "haiku-4.5", "deferred", "deferred")] * 2
+                + [Outcome("c", "haiku-4.5", "unverified", "judgment")] * 3
+                + [Outcome("c", "haiku-4.5", "transport", "script")]
+                + [Outcome("c", "haiku-4.5", "pass", "pass")] * 4)
+        cell, = policy_mod.report(rows)[0]["tiers"]
+        self.assertEqual((cell["transport"], cell["deferred"], cell["unverified"]),
+                         (1, 2, 3))
+        self.assertEqual((cell["trials"], cell["rate"]), (4, 1.0))
 
     def test_deferral_is_not_counted_against_the_rung(self):
         """Punishing an honest low-confidence signal would train the next model

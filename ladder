@@ -106,9 +106,12 @@ def cmd_policy(args) -> int:
             if cell["decided"]:
                 verdict = (_c("above bar", GREEN) if cell["rate"] >= policy_mod.PROMOTE_AT
                            else _c("below bar", RED))
-            transport = f"  ({cell['transport']} transport, excluded)" if cell["transport"] else ""
+            excluded = ", ".join(f"{cell[kind]} {kind}"
+                                 for kind in ("transport", "deferred", "unverified")
+                                 if cell[kind])
+            excluded = f"  ({excluded}, excluded)" if excluded else ""
             print(f"  {cell['tier']:<16} {cell['rate']:>6.0%} over "
-                  f"{cell['trials']:>3} trials  {bar:<9} {verdict}{transport}")
+                  f"{cell['trials']:>3} trials  {bar:<9} {verdict}{excluded}")
         if row["split"]:
             print(_c(f"  ! {row['split']['finding']}", RED))
     return 0
@@ -233,7 +236,7 @@ def cmd_run(args) -> int:
     print(f"\n{result.run_id}")
     print(f"  dispatched {result.dispatched} · passed {result.passed} · "
           f"quality-failed {result.quality_failed} · malformed {result.malformed} · "
-          f"transport {result.transport_failed}")
+          f"transport {result.transport_failed} · unverified {result.unverified}")
     print(f"  explored cheaper {result.explored} · escalated to human {result.escalated}")
     print(f"  charged ${result.cost_usd:.4f} · subscription quota "
           f"${result.quota_usd:.4f} at API-equivalent price · "
