@@ -76,21 +76,29 @@ opencode       thick  live       4380ms  answered, and a write attempt was refus
 
 ```
 thin lane
-  rung             family  rank      usd   tok_in    sec  surface
-  haiku-4.5        claude  4      0.0000       91   0.74  kirocc
-  gpt-5.6-sol      gpt     2      0.0000       91   0.75  kirocc
-  gpt-5.6-luna     gpt     3      0.0000       91   0.78  kirocc
-  opus-5           claude  0      0.0000       91   1.50  kirocc
-  sonnet-5         claude  2      0.0000       91   1.69  kirocc
+  rung                 family   rank       usd   tok_in    sec  billing      surface
+  haiku-4.5            claude   4       0.0000       91   0.74  subscription kirocc
+  gpt-5.6-sol          gpt      2       0.0000       91   0.75  subscription kirocc
+  gpt-5.6-luna         gpt      3       0.0000       91   0.78  subscription kirocc
+  gpt-5.6-terra        gpt      2       0.0000       91   0.78  subscription kirocc
+  opus-5               claude   0       0.0000       91   1.50  subscription kirocc
+  opus-4.5             claude   1       0.0000       91   1.57  subscription kirocc
+  sonnet-5             claude   2       0.0000       91   1.69  subscription kirocc
 
 thick lane
-  rung             family  rank      usd   tok_in    sec  surface
-  cli-haiku-4.5    claude  4      0.0468   22,810   5.00  claude-cli
-  cli-sonnet-4.5   claude  2      0.1000   22,800   6.00  claude-cli
-  cli-opus-4.5     claude  0      0.2297   22,804   8.00  claude-cli
+  rung                 family   rank       usd   tok_in    sec  billing      surface
+  oc-glm-5.3           glm      4       0.0010    1,205   3.60  subscription opencode
+  oc-deepseek-v4-flash deepseek 5       0.0002    1,349   3.70  subscription opencode
+  oc-qwen3.8-flash     qwen     5       0.0003    1,930   4.30  subscription opencode
+  oc-deepseek-v4-pro   deepseek 4       0.0010    1,933   4.40  subscription opencode
+  cli-haiku-4.5        claude   4       0.0468   22,810   5.00  subscription claude-cli
+  cli-sonnet-4.5       claude   2       0.1000   22,800   6.00  subscription claude-cli
+  cli-opus-4.5         claude   0       0.2297   22,804   8.00  subscription claude-cli
+  copilot-auto         copilot  5       0.0400   15,690  15.40  subscription copilot  (verifier only — never routed work)
+  agy-gemini-3.1-pro   gemini   0       0.0290   14,554  17.00  subscription agy  (verifier only — never routed work)
 ```
 
-Three things to notice:
+Four things to notice:
 
 1. **`haiku-4.5` and `cli-haiku-4.5` are the same model** — and 91 vs 22,810
    input tokens. That 250× gap is why a "tier" here is a *(surface, model)
@@ -100,6 +108,10 @@ Three things to notice:
 3. **The `--w-*` flags matter.** `kirocc` is subscription-backed, so every
    `usd` is `0.0000`. Optimise for dollars there and every rung ties. Try
    `./ladder tiers` with defaults and watch the thin lane become meaningless.
+4. **The last two thick rungs are verifier-only.** `copilot-auto` and
+   `agy-gemini-3.1-pro` check other rungs' work and are never routed any. The
+   `billing` column says whether a rung's `usd` is money charged (`metered`)
+   or quota at its API-equivalent price (`subscription`).
 
 ---
 
@@ -198,12 +210,14 @@ flipped twice.
 
 ```
 20260913T141256Z-triage-failures
-  dispatched 11 · passed 6 · quality-failed 5 · malformed 0 · transport 0
+  dispatched 11 · passed 6 · quality-failed 5 · …
   explored cheaper 2 · escalated to human 2
-  cost $0.0000 · 1,001 input tokens · 0.0s
+  charged $0.0000 · subscription quota $0.0000 at API-equivalent price · 1,001 input tokens · 0.0s
   stopped: work list exhausted
   record: 40-runs/20260913T141256Z-triage-failures.md
 ```
+
+(Shortened: the first line goes on to count the other outcome classes.)
 
 **8 instances produced 11 dispatches.** The extra 3 are retries — failures
 climb a rung and try again, carrying the reason they failed.
