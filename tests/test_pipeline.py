@@ -2257,6 +2257,30 @@ class TestCommandLine(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("triage-failures", proc.stdout)
 
+    def test_cap_is_positive_and_a_capped_run_reports_the_rest_unfinished(self):
+        """`--cap 0` read as no cap and dispatched the whole launch. A capped
+        run was handed only the first N instances, so it said the work list
+        was exhausted and never mentioned the rest."""
+        launch = TestLint.HEAD.format(
+            lane="thin", floor="sonnet-5", gate="script", attempts=1,
+            ret='{"capability":"probe","instance":"x","claims":'
+                '[{"statement":"s","evidence":"src/a.py:1"}]}') + "- beta\n- gamma\n"
+        for cap in ("0", "-1"):
+            code, out, err = _cli("run", "probe", "--cap", cap,
+                                  launches={"probe": launch})
+            self.assertEqual(code, 2, cap)
+            self.assertIn("--cap", err)
+            self.assertNotIn("dispatched", out)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "00-launches").mkdir()
+            (root / "00-launches" / "probe.md").write_text(launch)
+            code, out, _ = _cli("run", "probe", "--cap", "1", root=root)
+            record = next((root / "40-runs").glob("*.md")).read_text()
+        self.assertEqual(code, 0)
+        self.assertIn("stopped: dispatch cap 1 reached", out)
+        self.assertIn("## Unfinished\n\n- beta\n- gamma\n", record)
+
 
 class TestWorkspaceRoot(unittest.TestCase):
     """Each module found its folders next to its own file, which in an

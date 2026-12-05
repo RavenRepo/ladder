@@ -253,11 +253,14 @@ def cmd_run(args) -> int:
     result = execute(
         name=launch.name, capability=launch.capability, lane=launch.lane,
         floor_tier=launch.floor_tier,
-        instances=launch.instances[:args.cap] if args.cap else launch.instances,
+        # All of them, even under --cap, so the run reports what it never
+        # reached as unfinished rather than "work list exhausted".
+        instances=launch.instances,
         prompt_for=launch.prompt_for,
         skill=_read("SKILL.md"), constraints=_read("CONSTRAINTS.md"),
         schema_block=launch.return_schema,
-        stop=Stop(max_dispatches=args.cap or launch.max_dispatches,
+        stop=Stop(max_dispatches=(launch.max_dispatches if args.cap is None
+                                  else args.cap),
                   max_seconds=launch.max_seconds,
                   max_attempts=launch.max_attempts),
         dispatcher_name=None if dispatcher == "auto" else dispatcher,
@@ -331,6 +334,14 @@ def _read(relative: str) -> str:
     return path.read_text(encoding="utf-8") if path.exists() else ""
 
 
+def _positive_int(text: str) -> int:
+    """`--cap`: 0 or less was read as no cap at all."""
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"must be 1 or more, not {value}")
+    return value
+
+
 def _weights(args) -> dict:
     return {"w_usd": args.w_usd, "w_tokens": args.w_tokens, "w_seconds": args.w_seconds}
 
@@ -382,7 +393,7 @@ def main(argv: list[str] | None = None) -> int:
                    help="mock (default, free) | auto (by tier) | a specific surface")
     p.add_argument("--gate", choices=["script", "checkable", "full"],
                    help="override the launch's gate level")
-    p.add_argument("--cap", type=int,
+    p.add_argument("--cap", type=_positive_int,
                    help="hard cap on generation dispatches (verifier calls "
                         "are not counted)")
     p.add_argument("--seed", type=int)
