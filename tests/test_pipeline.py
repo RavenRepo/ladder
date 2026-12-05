@@ -334,6 +334,35 @@ class TestGate(unittest.TestCase):
             self.assertEqual(verdict.failure_class, "unverified", name)
             self.assertFalse(verdict.retryable, name)
 
+    def test_any_verifier_passes_only_on_a_real_true(self):
+        """Only ModelVerifier checked that `ok` was a boolean. A custom
+        verifier's "false" is truthy, and the gate read it as a pass."""
+        good = Return(Work("c", "i", "p", "haiku-4.5"), self.GOOD, "", True)
+        answers = [(ok, [], False, None) for ok in ("false", "yes", 1, None, [False])]
+        answers += [(False, 7, True, None), (False, ["fine", 3], True, None),
+                    gate_mod.VerifierResult(True, "no reasons list", False)]
+        for answer in answers:
+            for stage in ("checkable", "judgment"):
+                verdict = run_gate(good, **{stage: lambda ret, **_: answer})
+                self.assertFalse(verdict.ok, (stage, answer))
+                self.assertEqual(verdict.failure_class, "unverified", (stage, answer))
+
+    def test_malformed_reasons_are_unverified_and_keep_their_spend(self):
+        """`{"ok": false, "reasons": 7}` raised a TypeError inside the gate,
+        so the run crashed instead of sending the work to a person, and the
+        verifier call's spend never reached the run record."""
+        generator = _Replies(_passing)
+        verifier = _Replies(lambda work: Return(
+            work, {"ok": False, "reasons": 7}, "", True, cost_usd=0.25))
+        with _scratch_workspace(live={"kirocc"}) as root, \
+             unittest.mock.patch.object(dispatch_mod, "get", generator), \
+             unittest.mock.patch.object(gate_mod, "for_tier", verifier):
+            result = _execute(gate_level="checkable")
+            saved = [p.name for p in (root / "10-returns").rglob("*.json")]
+        self.assertEqual((result.unverified, result.escalated), (1, 1))
+        self.assertAlmostEqual(result.cost_usd + result.quota_usd, 0.25)
+        self.assertEqual(sum("-verifier-" in name for name in saved), 1, saved)
+
 
 class TestCopilotSurface(unittest.TestCase):
     """The thick lane's non-Claude rung, and the two ways adding it could go wrong."""

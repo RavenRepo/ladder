@@ -367,6 +367,17 @@ class VerifierResult(typing.NamedTuple):
     unverified: bool = False
 
 
+def _is_verdict(ok, reasons) -> bool:
+    """The verdict schema: `ok` a real boolean, `reasons` a list of strings."""
+    return (isinstance(ok, bool) and isinstance(reasons, list)
+            and all(isinstance(reason, str) for reason in reasons))
+
+
+# What a verdict outside the schema becomes, wherever it came from.
+_UNREADABLE = VerifierResult(False, ["verifier did not return the verdict schema"],
+                             False, None, unverified=True)
+
+
 class ModelVerifier:
     """A verifier rung. Refuses to share a family with the generator.
 
@@ -496,18 +507,19 @@ class ModelVerifier:
                                   True, tier, transport=True)
 
         verdict = reply.record or extract_json(reply.raw)
+        reasons = verdict.get("reasons", []) if isinstance(verdict, dict) else None
         # `ok` must be a real boolean. "false", "no" and [false] are all truthy,
         # and reading them as a pass marks verified what the verifier rejected.
-        if not isinstance(verdict, dict) or not isinstance(verdict.get("ok"), bool):
+        if not isinstance(verdict, dict) or not _is_verdict(verdict.get("ok"), reasons):
             # NOT transport: it answered, just not in the schema. That still
             # says nothing about the record, so it is not filed against the
-            # generator either. A person settles it.
-            return VerifierResult(False, ["verifier did not return the verdict schema"],
-                                  False, tier, unverified=True)
+            # generator either. A person settles it. The reply's spend is
+            # already in `self.spent`.
+            return _UNREADABLE._replace(tier=tier)
         if verdict["ok"]:
             return VerifierResult(True, [], False, tier)
-        reasons = verdict.get("reasons") or ["verifier rejected without a reason"]
-        return VerifierResult(False, [str(r) for r in reasons][:6], True, tier)
+        return VerifierResult(False, reasons[:6] or ["verifier rejected without a reason"],
+                              True, tier)
 
 
 class NullVerifier:
@@ -526,15 +538,22 @@ class NullVerifier:
 # --- the ladder of gates --------------------------------------------------
 
 def _as_result(value) -> VerifierResult:
-    """Accept a bare 4-tuple as well as a VerifierResult.
+    """Accept a bare 4-tuple as well as a VerifierResult, and hold it to the
+    verdict schema.
 
     Verifiers are a small pluggable protocol and hand-written ones exist in
     tests. A 4-tuple simply means "no transport signal", which is the safe
     reading: it classifies as before rather than silently claiming an outage.
+
+    This is where every verifier's answer passes, so the schema is enforced
+    here and not only in `ModelVerifier`: a custom verifier's "false" is
+    truthy, and was read as a pass. Only `ok is True` passes, and a verdict
+    outside the schema is unverified.
     """
-    if isinstance(value, VerifierResult):
-        return value
-    return VerifierResult(*value)
+    result = value if isinstance(value, VerifierResult) else VerifierResult(*value)
+    if _is_verdict(result.ok, result.reasons):
+        return result
+    return _UNREADABLE._replace(tier=result.tier)
 
 
 def run_gate(ret: Return, *, checkable=None, judgment=None,
