@@ -241,13 +241,14 @@ ladder plan triage-failures
 triage-failures: triage-failures · 8 instances
 lane=thin floor=sonnet-5 risk=reversible gate=script
 
-would dispatch at: sonnet-5 — no live history; running at the declared floor tier
+would dispatch at: sonnet-5 — no live history at sonnet-5; running at the declared floor tier
 escalation path:   opus-5 -> opus-4.5
 ```
 
-`plan` spends nothing. `"no live history"` means this capability has never
-run for real (mock runs don't count, so it still says so after step 6), so it
-starts at the **floor tier** — deliberately pessimistic. A brand-new
+`plan` spends nothing. `"no live history at sonnet-5"` means no real run of
+this capability is recorded at that rung (mock runs don't count, so it still
+says so after step 6). It says nothing about other rungs. With no cheaper rung
+proven, it starts at the **floor tier** — deliberately pessimistic. A brand-new
 capability failing on the cheapest model would teach you about *the model*, not
 about the capability.
 

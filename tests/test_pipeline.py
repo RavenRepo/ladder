@@ -737,6 +737,17 @@ class TestPolicy(unittest.TestCase):
         self.assertEqual(decision.tier, "sonnet-5")
         self.assertFalse(decision.exploring)
 
+    def test_no_live_history_names_the_rung_it_is_about(self):
+        """With a real pass at haiku-4.5 and none at the sonnet-5 floor, the
+        plan said "no live history", as if the capability had never run for
+        real. The lookup is for the selected rung, so the reason names it."""
+        decision = choose("c", lane="thin", floor_tier="sonnet-5",
+                          outcomes=[Outcome("c", "haiku-4.5", "pass", "script")],
+                          rng=random.Random(0), explore=False)
+        self.assertEqual(decision.tier, "sonnet-5")
+        self.assertEqual(decision.why, "no live history at sonnet-5; running "
+                                       "at the declared floor tier")
+
     def test_evidence_promotes_a_cheaper_rung(self):
         rows = [Outcome("c", "haiku-4.5", "pass", "pass")] * 20
         decision = choose("c", lane="thin", floor_tier="opus-5", outcomes=rows,
@@ -2438,7 +2449,7 @@ class TestRunLoop(unittest.TestCase):
         self.assertEqual(result.passed, policy_mod.MIN_SAMPLES)
         self.assertEqual({json.loads(row)["simulated"] for row in rows}, {True})
         self.assertEqual(decision.tier, "sonnet-5")
-        self.assertIn("no live history", decision.why)
+        self.assertIn("no live history at sonnet-5", decision.why)
 
     def test_policy_lists_simulated_trials_apart(self):
         """A mock run still shows in `ladder policy`, under a heading of its
