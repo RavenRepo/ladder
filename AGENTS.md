@@ -65,7 +65,9 @@ No build step, no dependencies outside the standard library. Python 3.11+.
    malformed replies, which are neither retried nor escalated.
 7. **The meta-loop proposes diffs and never writes** to `SKILL.md`,
    `SCHEMA.md` or `CONSTRAINTS.md`.
-8. **Nothing automated branches on a model's self-reported confidence.**
+8. **Nothing automated branches on a model's *high* self-reported confidence.**
+   Below 0.5 escalates one rung; a high value is never a pass, a tiebreak or a
+   threshold.
 
 ## Where things live
 

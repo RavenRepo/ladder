@@ -52,5 +52,6 @@ the last attempt you have.
 The return schema supplied in the task, and nothing else.
 
 A `confidence` field, where the schema has one, is carried for a human to read.
-**Nothing automated branches on it** — see SCHEMA.md. Do not inflate it to get
-through the gate; the gate does not read it.
+A value **below 0.5 escalates the work one rung**; a high value is ignored — see
+SCHEMA.md. Do not inflate it: high confidence never gets anything through the
+gate.
