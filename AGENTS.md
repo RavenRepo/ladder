@@ -76,7 +76,8 @@ No build step, no dependencies outside the standard library. Python 3.11+.
 ## Where things live
 
 ```
-ladder                     the CLI
+ladder                     the CLI from a git clone
+ladder_runner/cli.py       the CLI: argument parsing and printing
 ladder_runner/substrate.py probe: what is reachable, and what it costs
 ladder_runner/tiers.py     the ladder: rungs, costs, climb order,
                            cross-family pairing

@@ -11,8 +11,6 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
-import importlib.machinery
-import importlib.util
 import io
 import json
 import os
@@ -26,8 +24,11 @@ import unittest
 import unittest.mock
 from unittest import mock
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+REPO = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO))
 
+from ladder_runner import VERSION                            # noqa: E402
+from ladder_runner import cli as cli_mod                     # noqa: E402
 from ladder_runner import dispatch as dispatch_mod           # noqa: E402
 from ladder_runner import gate as gate_mod                   # noqa: E402
 from ladder_runner import launch as launch_mod               # noqa: E402
@@ -101,16 +102,10 @@ def _cli(*argv, launches=None, health=None, root=None):
     read from an empty scratch history, never the real one, and anything a run
     writes lands in scratch too.
     """
-    path = pathlib.Path(__file__).resolve().parent.parent / "ladder"
-    loader = importlib.machinery.SourceFileLoader("ladder_cli", str(path))
-    module = importlib.util.module_from_spec(
-        importlib.util.spec_from_loader("ladder_cli", loader))
-    loader.exec_module(module)
-    if root is not None:
-        module.ROOT = root
     out, err = io.StringIO(), io.StringIO()
     patch = unittest.mock.patch
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory() as tmp, \
+         patch.object(cli_mod, "ROOT", root or cli_mod.ROOT):
         root = pathlib.Path(tmp)
         (root / "launches").mkdir()
         for name, text in (launches or {}).items():
@@ -124,10 +119,9 @@ def _cli(*argv, launches=None, health=None, root=None):
              patch.object(run_mod, "RUNS", root / "runs"), \
              patch.object(run_mod, "RETURNS", root / "returns"), \
              patch.object(gate_mod, "NEEDS_HUMAN", root / "needs-human.md"), \
-             patch.object(sys, "argv", ["ladder", *argv]), \
              contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             try:
-                code = module.main()
+                code = cli_mod.main(list(argv))
             except SystemExit as exc:
                 code = exc.code
     return code, out.getvalue(), err.getvalue()
@@ -2096,6 +2090,26 @@ class TestRunLoop(unittest.TestCase):
                 self.assertEqual(replies.calls, [], level)
                 record = (root / "runs" / f"{result.run_id}.md").read_text()
                 self.assertIn("gates 2 and 3 skipped", record, level)
+
+
+class TestCommandLine(unittest.TestCase):
+
+    def test_version_names_the_release(self):
+        """A bug report has to say which release it is about, and an installed
+        copy has no git commit to name."""
+        code, out, _ = _cli("--version")
+        self.assertEqual((code, out), (0, f"ladder {VERSION}\n"))
+
+    def test_the_clone_script_runs_from_any_folder(self):
+        """`./ladder` became a shim over `ladder_runner.cli`. A clone has to
+        work as it did before, wherever it is run from."""
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = subprocess.run(
+                [sys.executable, str(REPO / "ladder"), "launches"], cwd=tmp,
+                stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                timeout=60)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("triage-failures", proc.stdout)
 
 
 if __name__ == "__main__":

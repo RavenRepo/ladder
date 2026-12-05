@@ -127,7 +127,7 @@ fails immediately.
    tier's `billing` (`metered` or `subscription`), and if the surface serves
    more than one model family, add it to `MULTI_FAMILY_SURFACES`.
 5. If the surface may generate work, add it to the `--dispatch` choices in
-   `ladder`. A verifier-only surface stays out of them.
+   `ladder_runner/cli.py`. A verifier-only surface stays out of them.
 
 The `Return` contract is the only thing that matters: set
 `transport_error=True` when the model **never answered**, and leave

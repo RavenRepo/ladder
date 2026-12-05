@@ -87,7 +87,7 @@ Each module owns one decision. Dependencies point downward — nothing below
 imports anything above it.
 
 ```
-ladder ............. CLI. Argument parsing and printing. No logic.
+cli.py ............. CLI. Argument parsing and printing. No logic.
   │
   ├── run.py ....... THE LOOP. Select → dispatch → gate → record → retry → stop.
   │     │            Owns: stop conditions, retry policy, run records.
@@ -236,7 +236,7 @@ every rung, so a badly ranked addition fails immediately.
    method, and register it in `DISPATCHERS`.
 4. Add tiers pointing at it, each with its `billing`. A surface serving more
    than one model family goes in `MULTI_FAMILY_SURFACES` in `tiers.py`.
-5. If it may generate work, add it to the `--dispatch` choices in `ladder`.
+5. If it may generate work, add it to the `--dispatch` choices in `cli.py`.
 
 The `Return` contract is the only thing that matters: set `transport_error=True`
 when the model **never answered**, and leave `record=None` when it answered
