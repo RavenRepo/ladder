@@ -268,7 +268,11 @@ def cmd_run(args) -> int:
     print(f"  stopped: {result.stopped_because}")
     for note in result.notes:
         print(f"  note: {note}")
-    print(f"  record: 40-runs/{result.run_id}.md")
+    # A path that opens from the current folder, wherever --root or
+    # LADDER_HOME put the workspace: relative inside it, absolute outside.
+    record = workspace_mod.root() / "40-runs" / f"{result.run_id}.md"
+    here = pathlib.Path.cwd()
+    print(f"  record: {record.relative_to(here) if record.is_relative_to(here) else record}")
     return 0
 
 

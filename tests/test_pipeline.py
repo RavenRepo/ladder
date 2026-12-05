@@ -2202,6 +2202,30 @@ class TestInit(unittest.TestCase):
             self.assertEqual(len(list((ws / "40-runs").glob("*-triage-failures.md"))), 1)
             self.assertEqual(len(list((ws / "10-returns").glob("*-triage-failures"))), 1)
 
+    def test_a_run_prints_a_record_path_that_opens_from_the_current_folder(self):
+        """`ladder run` printed `40-runs/<id>.md`, relative to the workspace,
+        so with --root or LADDER_HOME elsewhere it named no file from where
+        the user stood."""
+        with tempfile.TemporaryDirectory() as here, \
+             tempfile.TemporaryDirectory() as elsewhere, \
+             mock.patch.object(workspace_mod, "_pinned", None), \
+             mock.patch.dict(os.environ), \
+             mock.patch("subprocess.run", side_effect=AssertionError("a real CLI ran")), \
+             mock.patch("urllib.request.urlopen",
+                        side_effect=AssertionError("a real HTTP call was made")), \
+             contextlib.chdir(here):
+            os.environ.pop("LADDER_HOME", None)
+            for root, shown in ((".", ""), ("ws", "ws/"),
+                                (elsewhere, f"{pathlib.Path(elsewhere).resolve()}/")):
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    self.assertEqual(cli_mod.main(["init", root]), 0)
+                    self.assertEqual(cli_mod.main(["--root", root, "run", "triage-failures",
+                                                   "--dispatch", "mock", "--seed", "0"]), 0)
+                record = out.getvalue().rsplit("  record: ", 1)[1].strip()
+                self.assertTrue(record.startswith(f"{shown}40-runs/"), (root, record))
+                self.assertTrue(pathlib.Path(record).is_file(), (root, record))
+
     def test_init_never_overwrites_and_lists_what_it_skipped(self):
         """Run over a workspace in use, init must not undo an edit."""
         with tempfile.TemporaryDirectory() as tmp:
