@@ -2758,6 +2758,24 @@ class TestWorkspaceContainment(unittest.TestCase):
                     _execute(dispatcher_name="mock")
                 self.assertEqual(target.read_text(), "not ladder's\n", relative)
 
+    def test_probe_refuses_a_linked_health_file_before_it_probes(self):
+        """The health writer refused a linked substrate.json only after every
+        probe had made its real model call, so the refusal came after the
+        spend."""
+        probe = unittest.mock.Mock()
+        probes = ("probe_kirocc", "probe_claude_cli", "probe_copilot",
+                  "probe_agy", "probe_opencode", "probe_cli")
+        for inside in (False, True):
+            with self._linked_file("20-graph/substrate.json", inside) as (root, target), \
+                 unittest.mock.patch.multiple(substrate_mod,
+                                              **dict.fromkeys(probes, probe)):
+                code, _, err = _cli("probe", root=root)
+                self.assertEqual(code, 2, inside)
+                self.assertEqual(len(err.strip().splitlines()), 1, err)
+                self.assertIn("is a link", err)
+                probe.assert_not_called()
+                self.assertEqual(target.read_text(), "not ladder's\n", inside)
+
     def test_review_refuses_a_linked_default_output_but_not_an_export(self):
         """The default prompt is a workspace file; `--out` is the user's own
         export and goes wherever they say."""

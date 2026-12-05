@@ -61,6 +61,10 @@ def cmd_probe(args) -> int:
 
     It spends: every probe makes a real model call on its surface.
     """
+    # The writer checks too, but only after every probe has spent: a linked
+    # health file has to be refused before the first one.
+    workspace_mod.ensure_file_inside(
+        workspace_mod.root() / "20-graph" / "substrate.json")
     surfaces = substrate_mod.probe_all(include_dead=not args.fast)
     substrate_mod.write_health(surfaces)
 
