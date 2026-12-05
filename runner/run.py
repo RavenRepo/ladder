@@ -60,6 +60,8 @@ class RunResult:
     unfinished: list[str] = dataclasses.field(default_factory=list)
     explored: int = 0
     deferred: int = 0
+    # Anything the counts above cannot say, printed in the run record.
+    notes: list[str] = dataclasses.field(default_factory=list)
 
 
 def _run_id(name: str) -> str:
@@ -95,10 +97,16 @@ def execute(*, name: str, capability: str, lane: str, floor_tier: str,
 
     checkable = NullVerifier(CHECKABLE)
     judgment = NullVerifier(JUDGMENT)
-    if gate_level in ("checkable", "full"):
-        checkable = ModelVerifier(CHECKABLE, available=surfaces)
-    if gate_level == "full":
-        judgment = ModelVerifier(JUDGMENT, available=surfaces)
+    if dispatcher_name == "mock":
+        # A mock run spends nothing, so it may not start a paid verifier at any
+        # gate level, and its record must not read as verified work.
+        result.notes.append("mock dispatch: gates 2 and 3 skipped, so nothing "
+                            "in this run was checked by a verifier")
+    else:
+        if gate_level in ("checkable", "full"):
+            checkable = ModelVerifier(CHECKABLE, available=surfaces)
+        if gate_level == "full":
+            judgment = ModelVerifier(JUDGMENT, available=surfaces)
 
     outcomes = policy_mod.load()
     verdicts_for_queue = []
@@ -339,6 +347,10 @@ def write_record(result: RunResult, *, capability: str, lane: str,
         f"## Escalated to needs-human.md: {result.escalated}",
         "",
     ]
+    if result.notes:
+        lines += ["## Notes", ""]
+        lines += [f"- {note}" for note in result.notes]
+        lines.append("")
     if result.unfinished:
         lines += ["## Unfinished", ""]
         lines += [f"- {item}" for item in result.unfinished]

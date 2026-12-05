@@ -9,6 +9,7 @@ promote/demote logic without a month of real runs.
 
 from __future__ import annotations
 
+import contextlib
 import pathlib
 import random
 import sys
@@ -45,6 +46,38 @@ class _Replies:
     def run(self, items):
         self.calls.extend(items)
         return [self.reply(work) for work, _ in items]
+
+
+@contextlib.contextmanager
+def _scratch_workspace(live=()):
+    """Run `execute()` in a throwaway workspace, with `live` as the probe result.
+
+    Every file a run writes is redirected, and a real CLI or HTTP call fails
+    the test rather than spending anything.
+    """
+    from runner import gate as gate_mod
+    from runner import run as run_mod
+    patch = unittest.mock.patch
+    with tempfile.TemporaryDirectory() as tmp:
+        root = pathlib.Path(tmp)
+        with patch.object(policy_mod, "OUTCOMES", root / "outcomes.jsonl"), \
+             patch.object(run_mod, "RUNS", root / "runs"), \
+             patch.object(run_mod, "RETURNS", root / "returns"), \
+             patch.object(gate_mod, "NEEDS_HUMAN", root / "needs-human.md"), \
+             patch.object(run_mod, "live_surfaces", return_value=sorted(live)), \
+             patch("subprocess.run", side_effect=AssertionError("a real CLI ran")), \
+             patch("urllib.request.urlopen",
+                   side_effect=AssertionError("a real HTTP call was made")):
+            yield root
+
+
+def _execute(**overrides):
+    """`execute()` with defaults that dispatch one instance on the thin lane."""
+    from runner.run import execute
+    kwargs = dict(name="t", capability="c", lane="thin", floor_tier="sonnet-5",
+                  instances=["alpha"], prompt_for=lambda i: f"do {i}",
+                  skill="s", constraints="c", schema_block="{}", seed=0)
+    return execute(**{**kwargs, **overrides})
 
 
 class TestLadderInvariants(unittest.TestCase):
@@ -1453,6 +1486,27 @@ class TestSubscriptionSurfaces(unittest.TestCase):
              mock.patch.object(dispatch_mod.subprocess, "run", return_value=proc):
             ret = dispatch_mod.CopilotDispatcher()._one(work, "p")
         self.assertTrue(ret.inadmissible, ret.error)
+
+
+class TestRunLoop(unittest.TestCase):
+    """`execute()` end to end, in a scratch workspace, with nothing real behind it."""
+
+    def test_a_mock_run_never_calls_a_real_verifier(self):
+        """`--dispatch mock` built a ModelVerifier from the gate level alone, so
+        a mock run at `checkable` or `full` started real, paid verifiers while
+        the CLI promised it spent nothing."""
+        from runner import gate as gate_mod
+        replies = _Replies(lambda work: Return(work, {"ok": True}, "", True))
+        clean = {"defect_rate": 0.0, "stubborn_rate": 0.0}
+        with _scratch_workspace(live={"kirocc"}) as root, \
+             unittest.mock.patch.object(gate_mod, "for_tier", replies):
+            for level in ("checkable", "full", "script"):
+                result = _execute(name=f"mock-{level}", dispatcher_name="mock",
+                                  gate_level=level, dispatcher_kwargs=clean)
+                self.assertEqual(result.passed, 1, level)
+                self.assertEqual(replies.calls, [], level)
+                record = (root / "runs" / f"{result.run_id}.md").read_text()
+                self.assertIn("gates 2 and 3 skipped", record, level)
 
 
 if __name__ == "__main__":

@@ -228,6 +228,8 @@ def cmd_run(args) -> int:
           f"${result.quota_usd:.4f} at API-equivalent price · "
           f"{result.tokens_in:,} input tokens · {result.seconds:.1f}s")
     print(f"  stopped: {result.stopped_because}")
+    for note in result.notes:
+        print(f"  note: {note}")
     print(f"  record: 40-runs/{result.run_id}.md")
     return 0
 
