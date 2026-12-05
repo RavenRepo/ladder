@@ -1040,6 +1040,29 @@ class TestLaunchValidation(unittest.TestCase):
                         prompt_template="{instance}")
         self.assertTrue(any("lane" in e for e in launch.validate()))
 
+    def test_an_unknown_objective_is_an_error_not_usd(self):
+        """`optimise: speed` silently became usd, which on kirocc scores every
+        rung at zero and makes the ladder meaningless."""
+        from runner.launch import parse
+        text = TestLint.HEAD.format(
+            lane="thin", floor="haiku-4.5", gate="script", attempts=1, ret="{}")
+        launch = parse(text.replace("max_dispatches: 20",
+                                    "max_dispatches: 20\noptimise: speed"), "x")
+        self.assertTrue(any("optimise" in e for e in launch.validate()))
+        self.assertEqual(parse(text.replace("max_dispatches: 20",
+                                            "max_dispatches: 20\noptimise: Seconds"),
+                               "x").weights, {"w_usd": 0.0, "w_seconds": 1.0})
+
+    def test_an_instance_keeps_its_own_dashes(self):
+        """`strip("- ")` took dashes off both ends of the instance text, so
+        "-1 is out of range -" reached the agent as "1 is out of range"."""
+        from runner.launch import parse
+        text = TestLint.HEAD.format(
+            lane="thin", floor="haiku-4.5", gate="script", attempts=1, ret="{}")
+        launch = parse(text.replace("- alpha", "- -1 is out of range -\n-  --flag"),
+                       "x")
+        self.assertEqual(launch.instances, ["-1 is out of range -", "--flag"])
+
     def test_irreversible_work_requires_the_full_gate(self):
         from runner.launch import Launch
         launch = Launch(name="x", capability="x", question="q", lane="thin",

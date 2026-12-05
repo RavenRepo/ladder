@@ -23,6 +23,14 @@ _BLOCK = re.compile(r"^---\s*$\n(.*?)^---\s*$\n", re.MULTILINE | re.DOTALL)
 
 RISK_CLASSES = ("reversible", "costly", "irreversible")
 
+# `optimise:` values and the cost weights each one means.
+OBJECTIVES = {
+    "usd": {"w_usd": 1.0},
+    "seconds": {"w_usd": 0.0, "w_seconds": 1.0},
+    "tokens": {"w_usd": 0.0, "w_tokens": 1.0},
+    "balanced": {"w_usd": 1.0, "w_tokens": 0.01, "w_seconds": 0.05},
+}
+
 
 class LaunchError(ValueError):
     """A launch that cannot be found, parsed or run. The CLI prints it as one
@@ -44,6 +52,7 @@ class Launch:
     max_dispatches: int = 60
     max_seconds: float = 1800.0
     max_attempts: int = 2
+    optimise: str = "usd"
     weights: dict = dataclasses.field(default_factory=lambda: {"w_usd": 1.0})
     body: str = ""
 
@@ -64,6 +73,11 @@ class Launch:
             errors.append(f"lane must be thin or thick, got {self.lane!r}")
         if self.risk_class not in RISK_CLASSES:
             errors.append(f"risk_class must be one of {RISK_CLASSES}, got {self.risk_class!r}")
+        if self.optimise not in OBJECTIVES:
+            # It used to fall back to usd in silence, which on kirocc scores
+            # every rung at zero: a typo quietly made the ladder meaningless.
+            errors.append(f"optimise must be one of {tuple(OBJECTIVES)}, "
+                          f"got {self.optimise!r}")
         if self.gate not in ("script", "checkable", "full"):
             errors.append(f"gate must be script, checkable or full, got {self.gate!r}")
         if self.floor_tier not in BY_NAME:
@@ -104,9 +118,12 @@ def parse(text: str, name: str) -> Launch:
             key, _, value = line.partition(":")
             fields[key.strip()] = value.strip()
 
-    instances = [line.strip("- ").strip()
+    # Only the leading list marker: strip("- ") also ate dashes that belong
+    # to the instance, at either end.
+    instances = [line.strip().removeprefix("-").strip()
                  for line in _section(body, "instances").splitlines()
                  if line.strip().startswith("-")]
+    optimise = fields.get("optimise", "usd").strip().lower()
     launch = Launch(
         name=name,
         capability=fields.get("capability", name),
@@ -121,7 +138,8 @@ def parse(text: str, name: str) -> Launch:
         max_dispatches=int(fields.get("max_dispatches", 60)),
         max_seconds=float(fields.get("max_seconds", 1800)),
         max_attempts=int(fields.get("max_attempts", 2)),
-        weights=_weights(fields.get("optimise", "usd")),
+        optimise=optimise,
+        weights=_weights(optimise),
         body=body,
     )
     return launch
@@ -134,13 +152,7 @@ def _weights(spec: str) -> dict:
     rung at zero and the ladder stops meaning anything. Naming the objective in
     the launch is how that stays visible.
     """
-    spec = spec.strip().lower()
-    return {
-        "usd": {"w_usd": 1.0},
-        "seconds": {"w_usd": 0.0, "w_seconds": 1.0},
-        "tokens": {"w_usd": 0.0, "w_tokens": 1.0},
-        "balanced": {"w_usd": 1.0, "w_tokens": 0.01, "w_seconds": 0.05},
-    }.get(spec, {"w_usd": 1.0})
+    return dict(OBJECTIVES.get(spec.strip().lower(), OBJECTIVES["usd"]))
 
 
 def _section(text: str, heading: str) -> str:
