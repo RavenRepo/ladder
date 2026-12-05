@@ -184,6 +184,7 @@ python3 -m unittest discover -s tests -t .    # 79 tests, under 0.1 s, zero toke
       <tr><td>transport failed</td><td>never answered</td><td>retried; excluded from the pass rate</td></tr>
       <tr><td>malformed</td><td>answered outside the schema</td><td>dropped; counts against the rung</td></tr>
       <tr><td>deferred</td><td>passed with confidence below 0.5</td><td>escalated one rung; excluded from the pass rate</td></tr>
+      <tr><td>unverified</td><td>no admissible verifier could judge it</td><td>not retried; goes to a human; excluded from the pass rate</td></tr>
     </tbody>
   </table>
 

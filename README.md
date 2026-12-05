@@ -61,7 +61,7 @@ A tier is a *(surface, model)* pair, not a model. `haiku-4.5` and `cli-haiku-4.5
 
 ### 2. External gate with cross-family verification
 
-Every return is judged by something outside the model that produced it. The gate has three stages, run cheapest-first:
+Every return is judged by something outside the model that produced it. The gate has three automated stages, run cheapest-first; what they can't settle goes to a human:
 
 1. **script** (free) -- structural checks, evidence validation against the instance text
 2. **checkable** -- a cheap model from a *different* family verifies claims
@@ -80,7 +80,7 @@ explore cheaper rung --> dispatch --> gate verdict --> record outcome --> promot
 - Promotion requires a sample size (12 trials above the bar); demotion does not
 - If a capability's instances vary too much for one tier, `needs_split` flags it
 
-### 4. Four failure classes
+### 4. Six outcomes: a pass and five failure classes
 
 | Class | Meaning | What happens |
 |---|---|---|
@@ -89,6 +89,7 @@ explore cheaper rung --> dispatch --> gate verdict --> record outcome --> promot
 | **transport failed** | never answered (timeout, 401, 502) | retried clean; **excluded from pass rate** |
 | **malformed** | answered, not in the schema | logged, dropped, counts against the rung |
 | **deferred** | passed but confidence < 0.5 | escalated one rung without consuming a retry; excluded from pass rate |
+| **unverified** | no admissible verifier could judge it: no gate 2 verifier, gate 3 refused, an inadmissible verifier, or a malformed verdict | not retried; straight to the human queue; **excluded from pass rate** |
 
 Transport failures staying out of the pass rate is load-bearing: an outage must never push routing up the ladder.
 

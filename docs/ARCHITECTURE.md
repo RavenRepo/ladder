@@ -35,10 +35,14 @@ flowchart TD
     G1 -->|fail| CLASSIFY
     G1 -->|pass| G2{"<b>gate 2 · checkable</b><br/>cheap rung, OTHER family"}
     G2 -->|fail| CLASSIFY
+    G2 -->|no admissible verdict| UNVER
     G2 -->|pass| G3{"<b>gate 3 · judgment</b><br/>peer-or-stronger, OTHER family"}
     G3 -->|fail| CLASSIFY
-    G3 -->|no admissible judge| HUMAN
+    G3 -->|no admissible verdict| UNVER
     G3 -->|pass| CONF{"confidence<br/>&lt; 0.5?"}
+
+    UNVER["<b>unverified</b><br/>not retried, not counted"]
+    UNVER --> HUMAN
 
     CONF -->|yes| DEFER["<b>deferred</b><br/>climb a rung, free"]
     CONF -->|no| PASS["<b>pass</b>"]
@@ -56,6 +60,7 @@ flowchart TD
     PASS --> REC[("<b>outcomes.jsonl</b><br/><i>append</i>")]
     DROP --> REC
     DEFER --> REC
+    UNVER --> REC
     CLASSIFY --> REC
     HUMAN["<b>30-queries/</b><br/>needs-human.md"]
 
@@ -68,7 +73,7 @@ Three things that flowchart is trying to make obvious:
 
 1. **`outcomes.jsonl` is both an output and an input.** Today's verdicts are
    tomorrow's routing decision. That loop is the entire learning mechanism.
-2. **The three failure classes go to three different places.** This is the
+2. **The five failure classes go to different places.** This is the
    distinction most worth internalising.
 3. **The meta-review's arrow back to the launch is dotted.** It proposes; a
    human applies. Nothing automated edits the rules.
@@ -92,7 +97,8 @@ ladder ............. CLI. Argument parsing and printing. No logic.
   │     ├── dispatch.py .... SENDING WORK. Six adapters, one interface.
   │     │                    Owns: prompt assembly, transport errors, backoff.
   │     │
-  │     ├── gate.py ........ ACCEPT OR REJECT. Four stages, cheapest first.
+  │     ├── gate.py ........ ACCEPT OR REJECT. Three automated stages plus a
+  │     │                    human, cheapest first.
   │     │                    Owns: evidence rules, cross-family constraint,
   │     │                          failure classification, the human queue.
   │     │
@@ -201,7 +207,7 @@ Everything the system believes is derived from these rows by `policy.tally()`:
 
 ```
 for each (capability, tier):
-    trials    = rows where verdict not in (transport, deferred)
+    trials    = rows where verdict not in (transport, deferred, unverified)
     passes    = rows where verdict == pass
     rate      = passes / trials
     decided   = trials >= 12

@@ -133,7 +133,7 @@ way, so it approves. Worse, that blind spot is **strongest exactly where the
 model made a mistake**. Self-review fails precisely in the case a gate exists
 to catch.
 
-Four stages, cheapest first:
+Three automated stages, cheapest first, then a human:
 
 | # | Stage | What it checks | Cost |
 |---|---|---|---|
@@ -161,11 +161,11 @@ using a weaker judge.
 
 A weak judge doesn't give you a weak gate. It gives you a gate that waves
 through exactly what it was installed to catch — while reporting success. So
-the record goes to a human instead.
+the record is filed `unverified` and goes to a human instead.
 
 ---
 
-## Outcomes: the four things that can happen
+## Outcomes: the six things that can happen
 
 This distinction is the most important one in the codebase. They go to
 **different places** because they mean different things.
@@ -177,8 +177,9 @@ This distinction is the most important one in the codebase. They go to
 | `transport` | never answered (timeout, 401, 429, 502) | yes, **clean** | **no** | never |
 | `malformed` | answered, but not in the schema | no | **yes** | no |
 | `deferred` | passed, but said it wasn't confident | escalates a rung, **free** | **no** | only at the top |
+| `unverified` | no admissible verifier could judge it | no | **no** | **straight away** |
 
-Three things to internalise:
+Four things to internalise:
 
 1. **`transport` is excluded from scoring.** A rate limit says nothing about
    whether a model is good at a task. If outages counted as failures, an
@@ -189,6 +190,10 @@ Three things to internalise:
    timed out" is noise that can only make the next answer worse.
 3. **`malformed` is never retried.** There's no correction to hand back — the
    reply was never a record in the first place.
+4. **`unverified` is the gate's gap, not the model's failure.** No gate 2
+   verifier was live, gate 3 refused, the verifier was inadmissible, or its
+   verdict was malformed or not a boolean. The work was never judged, so it
+   isn't counted and isn't retried; a person decides it.
 
 ---
 

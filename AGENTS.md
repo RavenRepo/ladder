@@ -78,7 +78,7 @@ runner/tiers.py     the ladder: rungs, costs, climb order, cross-family pairing
 runner/policy.py    the learning: gate verdicts in, tier choice out
 runner/dispatch.py  adapters: kirocc (thin); claude -p, opencode (thick);
                     copilot, agy (thick, verifier only); mock
-runner/gate.py      four stages, cheapest first
+runner/gate.py      three automated stages plus a human, cheapest first
 runner/launch.py    launch parsing and validation
 runner/lint.py      launches checked against the gate that will judge them
 runner/run.py       the loop

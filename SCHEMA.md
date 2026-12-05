@@ -35,7 +35,8 @@ the capability can observe, not just what it costs.
 ```
 capability   a recurring class of work. THE primary node type.
 tier         a (surface, model) pair. Defined in runner/tiers.py, not here.
-gate         a check that can reject a return. Four of them, see below.
+gate         a check that can reject a return. Three automated stages plus a
+             human, see below.
 constraint   a correction that carries forward. Lives in CONSTRAINTS.md.
 ```
 
@@ -114,7 +115,7 @@ with the probe. Summary of the invariants it enforces:
 
 ---
 
-## The gate — four stages, cheapest first
+## The gate — three automated stages plus a human, cheapest first
 
 The script is free, so it rejects everything it can before a token is spent.
 
@@ -165,7 +166,7 @@ is the one failure this gate cannot see.
 
 **Gate 3 refuses rather than falling back to a weaker verifier.** When the
 generator is the strongest rung available and no peer-or-stronger rung of the
-other family exists, the record goes to a human. Verification skill tracks the
+other family exists, the record is filed `unverified` and goes to a human. Verification skill tracks the
 verifier's own generation ability, and errors from a *stronger* generator are
 hardest to detect because they are internally consistent and wrong
 (arXiv:2509.17995); a model is also a worse verifier than solver of the same
@@ -181,10 +182,11 @@ while containing its own placeholder. A placeholder is a blocker, not evidence.
 
 ---
 
-## Failure classes — four, and they go to different places
+## Failure classes — five, and they go to different places
 
-Lumping them together produces a human queue full of things no human can act on,
-and a human queue that is not actionable does not get read.
+Every dispatch ends as `pass` or as one of these five. Lumping them together
+produces a human queue full of things no human can act on, and a human queue
+that is not actionable does not get read.
 
 | Class | What it is | What happens |
 |---|---|---|
@@ -192,6 +194,7 @@ and a human queue that is not actionable does not get read.
 | `deferred` | the agent passed every gate but reported confidence below `LOW_CONFIDENCE` | escalated one rung, **without** consuming a retry — the answer was honest, not wrong. Kept **out of the pass-rate tally**. Reaches the human queue only at the top of the ladder. |
 | `malformed` | it answered, but not in the schema: prose, an apology, no JSON | logged, dropped, not retried. **Counts against the rate** — a model that cannot hold the schema is unfit for the rung. |
 | `quality` | a real return that fails shape, threshold, or a verifier | retried **with the reason appended**, escalated one rung, and to `needs-human.md` at the retry cap. Counts against the rate. |
+| `unverified` | no admissible verifier could judge the work: no gate 2 verifier or its surface is dead, gate 3 refused, the verifier was inadmissible, or its verdict was malformed or not a boolean | **not** retried — nothing on the ladder may judge it, so a retry changes nothing. Kept **out of the pass-rate tally**: the work was never judged. Goes **straight to the human queue**. |
 
 The retry asymmetry is the point. Passing the reason back turns a retry into a
 correction. Telling an agent "your last attempt timed out" is noise that can
@@ -232,7 +235,8 @@ splits nothing itself.
 
 ```
 A capability's tier assignment counts VERIFIED when:
-  - >= MIN_SAMPLES non-transport trials on that rung, AND
+  - >= MIN_SAMPLES trials on that rung, not counting transport, deferred or
+    unverified outcomes, AND
   - gate pass rate >= PROMOTE_AT
 ```
 
