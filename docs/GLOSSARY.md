@@ -41,7 +41,8 @@ model, is where most of your money goes.
   thinking about text you hand it: classifying, extracting, scoring, checking.
 - **`thick`** — tools and repo access. ~22,800 tokens of overhead through
   `claude -p`, ~1,300 through read-only `opencode`. Needed
-  when the work must actually *read or edit files*.
+  when the work must actually *read the repo*. Every thick-lane surface is
+  read-only: no edits, no shell.
 
 > **The one rule to remember:** pick the lane before you pick the model.
 > Lane is a 250× decision. Model is a 5× decision.

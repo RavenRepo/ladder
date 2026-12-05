@@ -17,11 +17,11 @@ the lane is the larger cost term and the tier is the smaller one.
 | Lane | Surface | Fixed overhead | What belongs here |
 |---|---|---|---|
 | `thin` | kirocc HTTP | ~91 input tokens | classification, extraction, scoring, routing decisions, verification, summarisation |
-| `thick` | `claude -p` | ~22,800 input tokens | anything that must read or edit the filesystem, or hold repo context |
+| `thick` | `claude -p`, read-only `opencode`; `copilot` and `agy` verify only | ~22,800 input tokens (`claude -p`), ~1,200–1,900 (`opencode`) | anything that must read the repo or hold repo context (read-only: no edits, no shell) |
 
 Measured, not estimated — reproduce with `ladder probe --measure-weight`.
-A one-word answer costs **$0.0468** on the cheapest `thick` rung and **$0.2297**
-on the most expensive, and 100% of the cheap figure is harness. Putting a
+A one-word answer costs **$0.0468** on the cheapest `claude -p` rung and
+**$0.2297** on the most expensive, and 100% of the cheap figure is harness. Putting a
 classification job in the `thick` lane is the most expensive mistake available
 here, and no choice of model repairs it.
 

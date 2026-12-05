@@ -55,7 +55,7 @@ The same model costs wildly different amounts depending on how you reach it (its
 `claude -p` drags ~22,800 tokens of harness -- CLAUDE.md, hooks, plugin tool schemas -- into every dispatch, identically on every model. Choosing a lane matters roughly **250x more** than choosing a model.
 
 - **thin lane** (HTTP endpoint, ~91 tokens): classification, extraction, scoring, verification, summarising. Cheap rungs pay off enormously.
-- **thick lane** (`claude -p`, ~22,800 tokens; read-only `opencode`, ~1,300): work that must read or edit the filesystem. Inside `claude -p`, going cheap saves 4.9x on a floor that is 100% overhead.
+- **thick lane** (`claude -p`, ~22,800 tokens; read-only `opencode`, ~1,300): work that must read the repo (read-only: no edits, no shell). Inside `claude -p`, going cheap saves 4.9x on a floor that is 100% overhead.
 
 A tier is a *(surface, model)* pair, not a model. `haiku-4.5` and `cli-haiku-4.5` are the same weights and two different rungs, because the fixed cost differs by 250x.
 

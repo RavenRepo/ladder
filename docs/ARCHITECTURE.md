@@ -28,7 +28,7 @@ flowchart TD
     EXPLORE --> DISPATCH
     SETTLED --> DISPATCH
 
-    DISPATCH["<b>dispatch</b><br/>kirocc · claude-cli · mock"]
+    DISPATCH["<b>dispatch</b><br/>kirocc · claude-cli · opencode · mock"]
     DISPATCH --> RET["<b>return</b><br/>10-returns/"]
 
     RET --> G1{"<b>gate 1 · script</b><br/>free"}
@@ -161,8 +161,8 @@ The single most consequential structural fact.
                                                claude -p)
  families     claude + gpt                     claude, deepseek, glm, qwen;
                                                gemini judges
- good for     classify, extract, score,        edit files, read a repo,
-              verify, summarise                multi-step work
+ good for     classify, extract, score,        read a repo (no edits, no
+              verify, summarise                shell), multi-step work
  cheap rungs  pay off enormously               save 4.9× on a 100%-overhead floor
 ```
 

@@ -101,10 +101,11 @@ So the first decision for any capability is not *which tier* but **which lane**:
 - **thin lane** — kirocc HTTP, ~91 tokens of overhead, no tools. Classification,
   routing decisions, extraction, scoring, verification, summarisation. Cheap
   tiers pay for themselves enormously here.
-- **thick lane** — `claude -p`, ~22.8k tokens of overhead, full tools and repo
-  context. Work that genuinely needs to read the filesystem and edit it. Going
-  cheap here saves comparatively little, and the overhead is fixed, so what you
-  give up is the only thing you were paying for.
+- **thick lane** — `claude -p` (~22.8k tokens of overhead) and read-only
+  `opencode`, with repo context and read-only tools. Work that genuinely needs
+  to read the repo; nothing in this lane may edit it or run a shell. Going
+  cheap inside `claude -p` saves comparatively little, and the overhead is
+  fixed, so what you give up is the only thing you were paying for.
 
 Lane first, tier second. That ordering is `SCHEMA.md`'s first rule and it came
 out of the table above, not out of a paper.
