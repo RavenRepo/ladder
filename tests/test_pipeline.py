@@ -2854,6 +2854,19 @@ class TestWorkspaceContainment(unittest.TestCase):
             probe.assert_not_called()
             self.assertEqual((root / "20-graph").read_text(), "mine\n")
 
+    def test_clean_removes_a_dangling_link_at_a_generated_file(self):
+        """`exists()` follows the link, so a link whose target was gone was
+        skipped and left for the writer to refuse."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "00-launches").mkdir()
+            (root / "20-graph").mkdir()
+            (root / "20-graph" / "substrate.json").symlink_to(root / "gone.json")
+            code, out, _ = _cli("clean", root=root)
+            self.assertEqual(code, 0)
+            self.assertIn("removed 20-graph/substrate.json", out)
+            self.assertFalse((root / "20-graph" / "substrate.json").is_symlink())
+
     def test_clean_removes_nothing_through_a_linked_folder(self):
         for folder, name in (("40-runs", "20261205T000000Z-x.md"),
                              ("20-graph", "outcomes.jsonl")):

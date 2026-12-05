@@ -174,7 +174,8 @@ def clean(root: pathlib.Path | None = None) -> list[str]:
 
     for relative in GENERATED_FILES:
         target = root / relative
-        if target.exists():
+        # is_symlink() too: exists() follows a link, so a dangling one was kept.
+        if target.exists() or target.is_symlink():
             ensure_inside(target.parent, root)
             if not target.is_symlink():     # a link is removed, never followed
                 ensure_file_inside(target, root)
