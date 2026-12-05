@@ -88,7 +88,7 @@ explore cheaper rung --> dispatch --> gate verdict --> record outcome --> promot
 | **quality failed** | real return, failed a gate | retried with the reason, one rung up; to human queue at retry cap |
 | **transport failed** | never answered (timeout, 401, 502) | retried clean; **excluded from pass rate** |
 | **malformed** | answered, not in the schema | logged, dropped, counts against the rung |
-| **deferred** | passed but confidence < 0.5 | escalated one rung without consuming a retry; excluded from pass rate |
+| **deferred** | passed but confidence < 0.5 | escalated one rung without consuming a retry; to human queue at the top of the ladder; excluded from pass rate |
 | **unverified** | no admissible verifier could judge it: no gate 2 verifier, gate 3 refused, an inadmissible verifier, or a malformed verdict | not retried; straight to the human queue; **excluded from pass rate** |
 
 Transport failures staying out of the pass rate is load-bearing: an outage must never push routing up the ladder.

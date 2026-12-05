@@ -140,7 +140,7 @@ Three automated stages, cheapest first, then a human:
 | 1 | `script` | shape, evidence present and either a locator or a quotation found in the instance text, no placeholder markers | **free** |
 | 2 | `checkable` | does the evidence support the claim? In the thick lane, does a cited locator exist? | one cheap call |
 | 3 | `judgment` | is this actually *right*? | one strong call |
-| 4 | `human` | whatever failed twice | your five minutes |
+| 4 | `human` | twice-failed quality failures, work deferred at the top of the ladder, and unverified work | your five minutes |
 
 Gates 2 and 3 get the task as the generator saw it, plus the record. In the
 thin lane gate 2 runs on `kirocc`, with no tools and no repo, so it judges
@@ -255,8 +255,10 @@ believing things about *their* workload.
 **The only file a human writes decisions into.** The system appends; nothing
 ever rewrites it.
 
-It is kept small on purpose. Only twice-failed *quality* failures reach it,
-because a queue containing timeouts is a log, and logs don't get read.
+It is kept small on purpose. Work reaches it three ways: twice-failed
+*quality* failures, work *deferred* at the top of the ladder, and *unverified*
+work. Timeouts never do, because a queue containing timeouts is a log, and logs
+don't get read.
 
 ### Meta-loop
 **A weekly review agent that proposes changes to the rules.**

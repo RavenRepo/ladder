@@ -213,8 +213,10 @@ cat 30-queries/needs-human.md # your five minutes a day
 ls 10-returns/*/              # every raw return
 ```
 
-`needs-human.md` is deliberately small. Only twice-failed *quality* failures
-reach it — a queue containing timeouts is a log, and logs don't get read.
+`needs-human.md` is deliberately small. Work reaches it three ways:
+twice-failed *quality* failures, work *deferred* at the top of the ladder, and
+*unverified* work that no admissible verifier could judge. Timeouts never do —
+a queue containing timeouts is a log, and logs don't get read.
 
 ---
 

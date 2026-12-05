@@ -48,6 +48,7 @@ flowchart TD
     CONF -->|no| PASS["<b>pass</b>"]
 
     DEFER --> DISPATCH
+    DEFER -.->|"top of the ladder"| HUMAN
     CLASSIFY{"which kind<br/>of failure?"}
     CLASSIFY -->|transport| RETRY_CLEAN["retry <b>clean</b><br/><i>nothing to correct</i>"]
     CLASSIFY -->|malformed| DROP["log and drop<br/><i>never retried</i>"]

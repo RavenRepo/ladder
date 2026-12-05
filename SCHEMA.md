@@ -124,7 +124,7 @@ The script is free, so it rejects everything it can before a token is spent.
 | 1 | **script** | shape, evidence present and either a locator or a quotation found in the instance text, no placeholder markers | deterministic code, no model |
 | 2 | **checkable** | does the evidence support the claim? In the thick lane, does a cited locator exist? | a **cheap rung of the other family** |
 | 3 | **judgment** | is this actually *right*? | a **peer-or-stronger rung of the other family** |
-| 4 | **human** | whatever failed twice | `30-queries/needs-human.md`, your five minutes a day |
+| 4 | **human** | twice-failed quality failures, work deferred at the top of the ladder, and unverified work | `30-queries/needs-human.md`, your five minutes a day |
 
 Gates 2 and 3 get the task as the generator saw it, plus the record. No
 verifier can run tests or a shell. In the thin lane gate 2 runs on `kirocc`,
