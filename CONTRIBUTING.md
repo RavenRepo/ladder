@@ -10,17 +10,21 @@ are confidently wrong in ways that are hard to review.
 ## Getting started
 
 ```bash
-git clone <repo-url> && cd ladder
-python3 -m unittest discover -s tests -t .   # 79 tests, <0.1s, free
+git clone https://github.com/RavenRepo/ladder.git && cd ladder
+python3 -m unittest discover -s tests -t .   # under a second, free
 ./ladder run triage-failures --dispatch mock  # full pipeline, spends nothing
 ```
 
-**Prerequisites:** Python 3.11+. Nothing else. No `pip install`, no build
-step, no dependencies outside the standard library.
+**Prerequisites:** Python 3.11+. Nothing else: no dependencies outside the
+standard library, and a clone runs as it is, with no install or build step.
+`./ladder` uses the clone as its workspace and ignores `LADDER_HOME`; an
+explicit `--root` still points it elsewhere. To use ladder rather than change
+it, install it instead: `pipx install ravenrepo-ladder` (see the README).
 
-The mock dispatch exercises the full pipeline — tier selection, dispatch,
-gate, recording — without spending tokens or dollars. If the tests pass and
-the mock run completes, your checkout is healthy.
+The mock dispatch exercises the pipeline — tier selection, dispatch, gate 1,
+retries, recording — without spending tokens or dollars. It spends nothing at
+any gate level: gates 2 and 3 are skipped under mock, and the run record says
+so. Its outcomes are recorded as simulated, so they never route real work. If the tests pass and the mock run completes, your checkout is healthy.
 
 ---
 
@@ -35,8 +39,9 @@ look right but break invariants. Read these three, in this order:
    flowchart, which module owns which decision, how to extend each part.
    10 minutes.
 3. **[docs/principles.md](docs/principles.md)** — *why*. Read this before
-   changing anything in `runner/gate.py` or `runner/policy.py`; most of what
-   looks like an arbitrary choice there is load-bearing and cited. 25 minutes.
+   changing anything in `ladder_runner/gate.py` or `ladder_runner/policy.py`;
+   most of what looks like an arbitrary choice there is load-bearing and
+   cited. 25 minutes.
 
 Then skim `tests/test_pipeline.py`. Every test docstring names the defect it
 prevents — that's the fastest route to understanding the constraints.
@@ -71,7 +76,7 @@ prevents — that's the fastest route to understanding the constraints.
 python3 -m unittest discover -s tests -t .
 ```
 
-79 tests, under a tenth of a second, no network, no tokens, completely free.
+Under a second, no network, no tokens, completely free.
 Run them before every commit.
 
 The tests cover:
@@ -96,29 +101,11 @@ rather than behaviour.
 
 ## The invariants
 
-These are each a bug that happened. Do not break any of them without reading
-the rationale in [docs/principles.md](docs/principles.md) and
+These are each a bug that happened. The numbered list lives in
+[AGENTS.md](AGENTS.md#invariants--do-not-break-these-without-reading-why); code and tests cite it by number, as in "AGENTS.md
+invariant 3". Do not break any of them without reading the rationale in
+[docs/principles.md](docs/principles.md) and
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-
-1. **Escalation is monotone in capability.** A failed rung never escalates to
-   a rung of equal rank. Otherwise the retry is a re-roll, not a correction.
-2. **A verifier never shares a model family with the generator.** Load-bearing;
-   `docs/principles.md` §6.
-3. **Gate 3 refuses rather than using a weaker judge.** A weak judge passes
-   exactly what the gate exists to catch, while reporting success.
-4. **Transport failures stay out of the pass rate.** An outage must never push
-   routing up the ladder.
-5. **`needs-human.md` and `outcomes.jsonl` are append-only.** They hold
-   decisions and evidence that must never be silently rewritten.
-6. **Anything that spends a dispatch appears in the run record** — including
-   malformed replies, which are neither retried nor escalated.
-7. **The meta-loop proposes diffs and never writes** to `SKILL.md`,
-   `SCHEMA.md`, or `CONSTRAINTS.md`.
-8. **Nothing automated branches on high self-reported confidence.** Low
-   confidence may escalate; high confidence is never a pass, a tiebreak,
-   or a threshold.
-9. **Every writer resolves its path at call time**, never as a module-level
-   default argument.
 
 ---
 
@@ -126,35 +113,42 @@ the rationale in [docs/principles.md](docs/principles.md) and
 
 ### Add a model
 
-Add a `Tier(...)` to `LADDER` in `runner/tiers.py`. Set `family` correctly —
-it is what the cross-family constraint keys on. Run the tests; the invariant
-tests sweep every rung, so a badly ranked or mis-familied addition fails
-immediately.
+Add a `Tier(...)` to `LADDER` in `ladder_runner/tiers.py`. Set `family`
+correctly — it is what the cross-family constraint keys on. Run the tests; the
+invariant tests sweep every rung, so a badly ranked or mis-familied addition
+fails immediately.
 
 ### Add a surface
 
-1. Write a `probe_*()` function in `runner/substrate.py` that sends one real
-   request and returns health data.
+1. Write a `probe_*()` function in `ladder_runner/substrate.py` that sends
+   one real request and returns health data, and record the surface's
+   measured fixed context in `MEASURED_CONTEXT_WEIGHT` there.
 2. Add it to `probe_all()`.
-3. Write a dispatcher class in `runner/dispatch.py` with a
+3. Write a dispatcher class in `ladder_runner/dispatch.py` with a
    `run(works) -> [Return]` method, and register it in `DISPATCHERS`.
-4. Add tiers pointing at the new surface in `runner/tiers.py`.
+4. Add tiers pointing at the new surface in `ladder_runner/tiers.py`. Set each
+   tier's `billing` (`metered` or `subscription`), and if the surface serves
+   more than one model family, add it to `MULTI_FAMILY_SURFACES`.
+5. If the surface may generate work, add it to the `--dispatch` choices in
+   `ladder_runner/cli.py`. A verifier-only surface stays out of them.
 
 The `Return` contract is the only thing that matters: set
 `transport_error=True` when the model **never answered**, and leave
 `record=None` when it answered with something unparseable. Getting that
 distinction wrong is the one way to corrupt the learning substrate.
 
-**Note on `kirocc`:** the existing thin-lane surface talks to a local
-OpenAI-compatible HTTP proxy at `127.0.0.1:3456`. If you use a different
-OpenAI-compatible endpoint, point it there or add your own surface — the
-dispatch interface is the same either way.
+**Note on `kirocc`:** the existing thin-lane surface talks to a local HTTP
+proxy at `127.0.0.1:3456` that speaks the Anthropic Messages API
+(`/v1/messages`). To use another server that speaks that API, change
+`KIROCC_BASE` in `ladder_runner/substrate.py` and the thin-lane model ids in
+`ladder_runner/tiers.py`. A server with a different API needs its own
+surface, added with the steps above.
 
 ### Add a gate stage
 
 Gates are callables returning `(ok, reasons, retryable, verifier_tier)`.
-Insert the new stage into `run_gate()` in `runner/gate.py` **in cost order** —
-the ladder's economics depend on free checks running first.
+Insert the new stage into `run_gate()` in `ladder_runner/gate.py` **in cost
+order** — the ladder's economics depend on free checks running first.
 
 ### Add a capability (write a launch)
 
@@ -168,13 +162,21 @@ the ladder's economics depend on free checks running first.
 4. Run a small real dispatch with `--gate script` to confirm the surface
    handles it.
 
+### Change a file that `ladder init` copies
+
+`ladder_runner/starter/` holds what `ladder init` copies into a new workspace:
+`SKILL.md`, `CONSTRAINTS.md`, `templates/meta-review.md`,
+`00-launches/triage-failures.md` and the numbered folders' READMEs. Each is a
+copy of the file at the repo root, which is what a clone uses. Change both; a
+test fails until they match.
+
 ---
 
 ## Pull request process
 
 Before opening a PR:
 
-1. **Run the tests.** `python3 -m unittest discover -s tests -t .` — all 79
+1. **Run the tests.** `python3 -m unittest discover -s tests -t .` — all
    must pass.
 2. **Run lint** on any launch you touched. `./ladder lint <name>`.
 3. **Run a mock.** `./ladder run <name> --dispatch mock` on any launch
@@ -188,13 +190,21 @@ named after the defect it prevents. If your change touches `gate.py` or
 `policy.py`, say which section of `docs/principles.md` you read and why the
 invariants still hold.
 
+If you change a workflow, pin every action to a full commit SHA, with the
+version in a comment (`uses: actions/checkout@<sha> # v7.0.1`). A repository
+setting rejects unpinned actions, and allows only GitHub-owned actions and
+PyPA's PyPI publish action at one listed commit.
+
 ---
 
 ## Reporting issues
 
 Open an issue on GitHub. Include:
 
-- **The command you ran** — the full `./ladder ...` invocation.
+- **The command you ran** — the full `ladder ...` or `./ladder ...`
+  invocation.
+- **Your ladder version** — `ladder --version`, and the commit if you run
+  from a clone.
 - **The output** — paste it, don't describe it.
 - **Your Python version** — `python3 --version`.
 - **Your OS**, if relevant (surface probing is platform-sensitive).

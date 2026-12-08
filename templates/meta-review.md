@@ -38,8 +38,10 @@ which is the other reason a human stays in this loop.
   threshold doing its job. Propose it only with evidence that the threshold
   rejects work a human then approved.
 - Do not propose removing the cross-family verifier rule. It is load-bearing;
-  see `docs/principles.md` §6.
-- Do not propose making `confidence` actionable. See `SCHEMA.md`.
+  see [docs/principles.md](https://github.com/RavenRepo/ladder/blob/main/docs/principles.md) §6.
+- Do not propose making high `confidence` actionable. Only a value below 0.5
+  does anything, and it escalates. See
+  [SCHEMA.md](https://github.com/RavenRepo/ladder/blob/main/SCHEMA.md).
 - Do not propose new capabilities. You are reviewing, not planning.
 
 ## RETURN

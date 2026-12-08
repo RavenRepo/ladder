@@ -28,8 +28,8 @@ A dispatch in this workspace failed its gate. The failure reason recorded was:
 
     {instance}
 
-Classify it. Decide which of these it is, and cite the part of the reason text
-that decides it:
+Classify it. Decide which of these it is, and quote the part of the reason text
+that decides it, verbatim and at least 8 characters long:
 
   procedure   the agent followed the instructions and the instructions were
               wrong or incomplete. Fixable in SKILL.md or CONSTRAINTS.md.

@@ -1,0 +1,52 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ravenrepo-ladder"
+dynamic = ["version"]
+description = "Cut LLM costs with empirical model routing: run recurring LLM work on the cheapest model tier that still passes an external, cross-family verifier gate."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Amit Kumar" }]
+keywords = [
+  "llm", "llm-cost-optimization", "model-routing", "llm-router", "llm-evaluation",
+  "cross-family-verification", "verifier", "llmops", "cli",
+]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+  "Topic :: Software Development :: Quality Assurance",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://ravenrepo.github.io/ladder/"
+Repository = "https://github.com/RavenRepo/ladder"
+Documentation = "https://github.com/RavenRepo/ladder/tree/main/docs"
+Issues = "https://github.com/RavenRepo/ladder/issues"
+
+[project.scripts]
+ladder = "ladder_runner.cli:main"
+
+# Namespace discovery, so that the starter's folders that are valid package
+# names count as part of ladder_runner rather than as stray data.
+[tool.setuptools.packages.find]
+include = ["ladder_runner*"]
+
+[tool.setuptools.package-data]
+ladder_runner = ["starter/**"]
+
+[tool.setuptools.dynamic]
+version = { attr = "ladder_runner.VERSION" }

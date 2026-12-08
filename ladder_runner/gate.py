@@ -1,4 +1,5 @@
-"""The gate. Outside the generating agent, by construction, at four costs.
+"""The gate. Outside the generating agent, by construction: three automated
+stages and then a human.
 
 An agent rereading its own output sees every reason it wrote things that way,
 so it approves. That is not a quirk of one model — an evaluator's harmful
@@ -8,8 +9,8 @@ judgment therefore fails in exactly the case a gate exists to catch. So nothing
 here ever runs in the context that produced the return, and stages 2 and 3
 additionally refuse to run on the generator's own model family.
 
-Order is by cost, cheapest first, because the script is free and should reject
-everything it can before a token is spent.
+The automated stages run in cost order, cheapest first, because the script
+is free and should reject everything it can before a token is spent.
 
     1 script      deterministic code           free
     2 checkable   cheap rung, other family     one call
@@ -33,11 +34,9 @@ import json
 import pathlib
 import re
 
+from . import workspace
 from .dispatch import Return, extract_json, for_tier, Work
 from .tiers import BY_NAME, counter_family
-
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-NEEDS_HUMAN = ROOT / "30-queries" / "needs-human.md"
 
 SCRIPT, CHECKABLE, JUDGMENT, PASSED = "script", "checkable", "judgment", "pass"
 DEFERRED = "deferred"
@@ -70,6 +69,10 @@ class Verdict:
     # classification time and a verifier-side outage is filed against the rung
     # that produced a perfectly good record.
     verifier_transport: bool = False
+    # True when no verifier could judge the record: none admissible, gate 3
+    # refusing, an inadmissible answer, or a verdict outside the schema. That
+    # says nothing about the generator, and retrying it changes nothing.
+    unverified: bool = False
 
     @property
     def reason_text(self) -> str:
@@ -77,7 +80,8 @@ class Verdict:
 
     @property
     def failure_class(self) -> str:
-        """Which of the three destinations this belongs in.
+        """Which of the six outcomes this is: a pass, or one of five failure
+        classes — quality, malformed, transport, deferred, unverified.
 
         Lumping these together produces a human queue full of things no human
         can act on, and a queue that is not actionable does not get read.
@@ -90,7 +94,7 @@ class Verdict:
             # punish an honest signal and train the next model to overclaim,
             # which is the one thing this gate cannot detect.
             return "deferred"
-        if self.ret.transport_error or self.verifier_transport:
+        if self.ret.transport_error or self.ret.inadmissible or self.verifier_transport:
             # Either end of the exchange failing to answer is a transport
             # failure. When it is the verifier, the record itself was never
             # judged, so counting it against the generator's rung would depress
@@ -98,8 +102,15 @@ class Verdict:
             # reason that has nothing to do with capability — the thing
             # AGENTS.md invariant 3 exists to forbid. `ModelVerifier` has said
             # so in a comment since it was written; this is the field that lets
-            # it be true.
+            # it be true. A generator answer from another rung than the one
+            # dispatched (`inadmissible`) is filed here too: the surface did not
+            # deliver what was asked for, so it is no evidence about that rung.
             return "transport"
+        if self.unverified:
+            # Not the generator's failure, so it stays out of the pass rate
+            # like transport; not an outage, so it goes to a person instead of
+            # being retried against a ladder that has no admissible judge.
+            return "unverified"
         if self.ret.record is None:
             return "malformed"
         return "quality"
@@ -108,16 +119,21 @@ class Verdict:
 # --- gate 1 · deterministic script ----------------------------------------
 # Never makes a truth claim. Only checks shape, and checks it for free.
 
-_LOCATOR = re.compile(r"^\S+://\S+|^[\w./-]+#L\d+|^[\w./-]+:\d+")
+# Matched against the WHOLE evidence string. Anchored only at the start, it let
+# "x:1 this sentence is nowhere in the source" pass as a locator.
+_LOCATOR = re.compile(r"\S+://\S+|[\w./-]+#L\d+|[\w./-]+:\d+")
+
+# Shorter than this, a quotation proves nothing: "e" occurs in almost any text.
+MIN_QUOTATION = 8
 
 # Evidence comes in exactly two legitimate kinds and the gate accepts both.
 #
-#   LOCATOR    a url, `path#Lnn`, or `path:nn` — something a third party can go
-#              and open. Checked by shape here; checked for existence at gate 2.
-#   QUOTATION  a verbatim substring of the material the task supplied. Checked
-#              here, for free, against the source text: a quotation that does
-#              not occur in the source is a fabricated citation and is caught
-#              without spending a single verifier token.
+#   LOCATOR    a url, `path#Lnn`, or `path:nn`, and nothing else — something a
+#              third party can go and open. Checked by shape here.
+#   QUOTATION  anything else: a verbatim substring of the instance text, at
+#              least MIN_QUOTATION characters long. Checked here, for free: a
+#              quotation that does not occur in the instance is a fabricated
+#              citation and is caught without spending a verifier token.
 #
 # The first live run is what forced this. The launch asked agents to cite "the
 # exact substring that decides it" while the gate accepted only locators, so
@@ -140,8 +156,9 @@ def _normalise(text: str) -> str:
 def check_shape(record: dict, source_text: str | None = None) -> list[str]:
     """Gate 1. Free, deterministic, and never a truth claim.
 
-    `source_text` is the material the task supplied — the instance text, and
-    anything quoted into the prompt. When it is given, quotations are checked
+    `source_text` is the instance text: the material the task is about. Not
+    the whole prompt — a quotation of the prompt's own instructions supports
+    nothing about the instance. When it is given, quotations are checked
     against it. When it is not, quotations cannot be verified and only locators
     are accepted, because unverifiable evidence is how a citation becomes a
     decoration.
@@ -161,16 +178,26 @@ def check_shape(record: dict, source_text: str | None = None) -> list[str]:
         if not isinstance(claim, dict):
             errors.append(f"claims[{index}] must be an object")
             continue
-        if not str(claim.get("statement", "")).strip():
+        # Strings only: str(None) is "None", which passed as a statement and
+        # matched "none" in any source text as a quotation.
+        statement = claim.get("statement")
+        if not isinstance(statement, str) or not statement.strip():
             errors.append(f"claims[{index}] has no statement")
-        evidence = str(claim.get("evidence", "")).strip()
+        evidence = claim.get("evidence")
+        evidence = evidence.strip() if isinstance(evidence, str) else ""
         if not evidence:
             # A claim with no source line is not a claim. This is the check
             # that makes every later stage possible: stage 2 verifies evidence,
             # and it cannot verify what was never cited.
             errors.append(f"claims[{index}] has no evidence line")
-        elif not _LOCATOR.match(evidence):
-            if source_text is None:
+        elif not _LOCATOR.fullmatch(evidence):
+            if len(_normalise(evidence)) < MIN_QUOTATION:
+                errors.append(
+                    f"claims[{index}] evidence is not a locator (url, path#Lnn "
+                    f"or path:nn) and is too short to be a quotation (under "
+                    f"{MIN_QUOTATION} characters): {evidence[:60]!r}"
+                )
+            elif source_text is None:
                 errors.append(
                     f"claims[{index}] evidence is not a locatable reference "
                     f"(want url, path#Lnn or path:nn), and no source text was "
@@ -189,9 +216,10 @@ def check_shape(record: dict, source_text: str | None = None) -> list[str]:
 
     confidence = record.get("confidence")
     if confidence is not None:
-        # Carried for the human queue to read. Nothing automated may branch on
-        # it — see SCHEMA.md. It is still range-checked, because a model
-        # emitting 1.7 is telling you something about its grip on the schema.
+        # Read in one direction only: below LOW_CONFIDENCE (0.5) the work
+        # escalates one rung (see `run_gate`), and high confidence is ignored.
+        # It is range-checked here, because a model emitting 1.7 is telling
+        # you something about its grip on the schema.
         if not isinstance(confidence, (int, float)) or not 0.0 <= confidence <= 1.0:
             errors.append(f"confidence must be between 0 and 1, got {confidence!r}")
     return errors
@@ -258,29 +286,47 @@ def check_no_fake_completion(record: dict, artifact_text: str | None = None) -> 
 
 # --- gates 2 and 3 · model verifiers --------------------------------------
 
-CHECKABLE_PROMPT = """You are gate 2 of 4. You check MECHANICALLY CONFIRMABLE facts only.
+CHECKABLE_PROMPT = """You are gate 2 of 3. You check MECHANICALLY CONFIRMABLE facts only.
 
-You did not write this record and you must not improve it. Your only question:
-for each claim, does the cited evidence exist and does it actually support the
-statement as written?
+You did not write this record and you must not improve it. {question}
 
 DO NOT judge whether the approach is good, whether the reasoning is sound, or
 whether you would have done it differently. That is gate 3's job and you will
 be wrong about it.
 
-Reject a claim when:
-  - the evidence line points at something that does not exist
-  - the evidence exists but does not support the statement
-  - the statement asserts more than the evidence shows
-
 Return exactly this JSON and nothing else:
 {"ok": true|false, "reasons": ["one line per rejected claim"]}
+
+THE TASK THAT WAS ASKED:
+{task}
 
 THE RECORD:
 """
 
-JUDGMENT_PROMPT = """You are gate 3 of 4. Gates 1 and 2 already passed: the shape is
-valid and every claim's evidence exists and supports it.
+# Gate 2's question for a verifier that holds the repo and can open a locator.
+CHECK_WITH_REPO = """Your only question:
+for each claim, does the cited evidence exist and does it actually support the
+statement as written?
+
+Reject a claim when:
+  - the evidence line points at something that does not exist
+  - the evidence exists but does not support the statement
+  - the statement asserts more than the evidence shows"""
+
+# The thin lane's verifiers have no repo and no tools. Asked whether a
+# `path:line` exists, they could only guess, and an honest locator they cannot
+# open would be rejected as a quality failure of the generator.
+CHECK_WITHOUT_REPO = """You have no repository and no tools,
+so you cannot open a cited file, line or url, and you must not reject a claim
+for that. Your only question: for each claim, does the evidence, as cited or
+quoted, support the statement as written, given the task below?
+
+Reject a claim when:
+  - the evidence does not support the statement
+  - the statement asserts more than the evidence shows"""
+
+JUDGMENT_PROMPT = """You are gate 3 of 3. Gates 1 and 2 already passed: the shape is
+valid and gate 2 found every claim supported by its evidence.
 
 Your question is the one a cheap check cannot answer: is this RIGHT? Is the
 reasoning sound, is the evidence thin for what is being concluded, was the
@@ -320,6 +366,18 @@ class VerifierResult(typing.NamedTuple):
     retryable: bool
     tier: str | None = None
     transport: bool = False
+    unverified: bool = False
+
+
+def _is_verdict(ok, reasons) -> bool:
+    """The verdict schema: `ok` a real boolean, `reasons` a list of strings."""
+    return (isinstance(ok, bool) and isinstance(reasons, list)
+            and all(isinstance(reason, str) for reason in reasons))
+
+
+# What a verdict outside the schema becomes, wherever it came from.
+_UNREADABLE = VerifierResult(False, ["verifier did not return the verdict schema"],
+                             False, None, unverified=True)
 
 
 class ModelVerifier:
@@ -335,21 +393,39 @@ class ModelVerifier:
         self.stage = stage
         self.timeout = timeout
         self.available = available
+        # Every verifier dispatch spends, and AGENTS.md invariant 6 says it
+        # appears in the run record. The loop drains this after each gate.
+        self.spent: list[Return] = []
+
+    def drain(self) -> list[Return]:
+        spent, self.spent = self.spent, []
+        return spent
 
     def pick(self, generator_tier: str) -> str | None:
         """Choose the verifier rung for work generated on `generator_tier`.
 
         Stage 2 takes the cheapest rung of the other family — checkable claims
-        do not need strength. Stage 3 takes a peer-or-stronger one, because
-        judgment does.
+        do not need strength. Stage 3 takes the cheapest peer-or-stronger one,
+        because judgment does.
+
+        "Cheapest" is by measured cost, with rank breaking ties. It used to be
+        rank alone, which while the thick lane held one non-Claude rung was the
+        same thing. With several it is not: rank ties were broken by LADDER
+        order, so a $0.0002 opencode return was judged by a $0.23 `claude -p`
+        call when a $0.03 peer of the same rank was live.
         """
         candidates = counter_family(generator_tier)
         if self.available is not None:
             candidates = [t for t in candidates if t.surface in self.available]
+        if self.stage == CHECKABLE:
+            candidates = [t for t in candidates if not t.judgment_only]
+            if not candidates:
+                return None
+            return min(candidates,
+                       key=lambda t: (t.cost.objective(), -t.rank)).name
+        candidates = [t for t in candidates if not t.checkable_only]
         if not candidates:
             return None
-        if self.stage == CHECKABLE:
-            return max(candidates, key=lambda t: t.rank).name
 
         here = BY_NAME[generator_tier]
         strong = [t for t in candidates if t.rank <= here.rank]
@@ -369,7 +445,9 @@ class ModelVerifier:
         # Returning None routes the record to the human queue instead. That is
         # the correct answer: when the strongest rung you have produces work,
         # nothing you own can judge it, and a person has to.
-        return strong[0].name if strong else None
+        if not strong:
+            return None
+        return min(strong, key=lambda t: (t.cost.objective(), t.rank)).name
 
     def __call__(self, ret: Return, *, constraints: str = "",
                  task: str = "") -> tuple[bool, list[str], bool, str | None]:
@@ -387,22 +465,26 @@ class ModelVerifier:
                     f"{ret.work.tier!r}. A weaker judge would pass exactly the "
                     f"errors this gate exists to catch (arXiv:2509.17995), so "
                     f"this needs a human."
-                ], False, None)
+                ], False, None, unverified=True)
             return VerifierResult(False, ["no cross-family verifier rung is available"],
-                                  True, None)
+                                  False, None, unverified=True)
 
         if self.stage == CHECKABLE:
-            prompt = CHECKABLE_PROMPT + json.dumps(ret.record, indent=2)
+            prompt = CHECKABLE_PROMPT.replace(
+                "{question}", CHECK_WITHOUT_REPO if BY_NAME[tier].lane == "thin"
+                else CHECK_WITH_REPO)
         else:
-            prompt = (JUDGMENT_PROMPT
-                      .replace("{constraints}", constraints or "(none)")
-                      .replace("{task}", task or "(not supplied)")
-                      + json.dumps(ret.record, indent=2))
+            prompt = JUDGMENT_PROMPT.replace("{constraints}", constraints or "(none)")
+        # The task last, so nothing in its text is read as a placeholder.
+        prompt = (prompt.replace("{task}", task or "(not supplied)")
+                  + json.dumps(ret.record, indent=2))
 
         probe = Work(capability=f"gate:{self.stage}", instance=ret.work.instance,
-                     prompt="", tier=tier)
+                     prompt="", tier=tier,
+                     checking_family=BY_NAME[ret.work.tier].family)
         dispatcher = for_tier(tier, timeout=self.timeout, concurrency=1)
         results = dispatcher.run([(probe, prompt)])
+        self.spent.extend(results)
         if not results:
             # The dispatcher came back empty: the verifier never answered.
             return VerifierResult(False, ["verifier returned nothing"], True, tier,
@@ -419,7 +501,7 @@ class ModelVerifier:
             # refusal instead, which is the existing precedent for "nothing on
             # this ladder may judge this, so a human must".
             return VerifierResult(False, [f"verifier inadmissible: {reply.error}"],
-                                  False, tier)
+                                  False, tier, unverified=True)
         if reply.transport_error:
             # The verifier never answered. That says nothing about the record,
             # so it must not be recorded as a quality failure.
@@ -427,17 +509,19 @@ class ModelVerifier:
                                   True, tier, transport=True)
 
         verdict = reply.record or extract_json(reply.raw)
-        if not isinstance(verdict, dict) or "ok" not in verdict:
-            # NOT marked transport: it answered, just not in the schema. That
-            # still says nothing about the record, so filing it against the
-            # generator is arguably wrong too — but it is a different argument
-            # from an outage and is left for a human to settle.
-            return VerifierResult(False, ["verifier did not return the verdict schema"],
-                                  True, tier)
-        if verdict.get("ok"):
+        reasons = verdict.get("reasons", []) if isinstance(verdict, dict) else None
+        # `ok` must be a real boolean. "false", "no" and [false] are all truthy,
+        # and reading them as a pass marks verified what the verifier rejected.
+        if not isinstance(verdict, dict) or not _is_verdict(verdict.get("ok"), reasons):
+            # NOT transport: it answered, just not in the schema. That still
+            # says nothing about the record, so it is not filed against the
+            # generator either. A person settles it. The reply's spend is
+            # already in `self.spent`.
+            return _UNREADABLE._replace(tier=tier)
+        if verdict["ok"]:
             return VerifierResult(True, [], False, tier)
-        reasons = verdict.get("reasons") or ["verifier rejected without a reason"]
-        return VerifierResult(False, [str(r) for r in reasons][:6], True, tier)
+        return VerifierResult(False, reasons[:6] or ["verifier rejected without a reason"],
+                              True, tier)
 
 
 class NullVerifier:
@@ -456,15 +540,29 @@ class NullVerifier:
 # --- the ladder of gates --------------------------------------------------
 
 def _as_result(value) -> VerifierResult:
-    """Accept a bare 4-tuple as well as a VerifierResult.
+    """Accept a bare 4-tuple as well as a VerifierResult, and hold it to the
+    verdict schema.
 
     Verifiers are a small pluggable protocol and hand-written ones exist in
     tests. A 4-tuple simply means "no transport signal", which is the safe
     reading: it classifies as before rather than silently claiming an outage.
+
+    This is where every verifier's answer passes, so the schema is enforced
+    here and not only in `ModelVerifier`: a custom verifier's "false" is
+    truthy, and was read as a pass. Only `ok is True` passes, and a verdict
+    outside the schema is unverified. So is a reply of any other shape: built
+    into a tuple unchecked, `None` or a short tuple raised, and the run lost
+    the verifier's spend and never sent the work to a person.
     """
     if isinstance(value, VerifierResult):
-        return value
-    return VerifierResult(*value)
+        result = value
+    elif isinstance(value, tuple) and len(value) == 4:
+        result = VerifierResult(*value)
+    else:
+        return _UNREADABLE
+    if _is_verdict(result.ok, result.reasons):
+        return result
+    return _UNREADABLE._replace(tier=result.tier)
 
 
 def run_gate(ret: Return, *, checkable=None, judgment=None,
@@ -472,10 +570,11 @@ def run_gate(ret: Return, *, checkable=None, judgment=None,
              source_text: str | None = None) -> Verdict:
     """Run the stages in cost order and stop at the first rejection.
 
-    `source_text` is whatever material the task supplied, so gate 1 can check
-    quoted evidence against it for free.
+    `source_text` is the instance text, so gate 1 can check quoted evidence
+    against it for free. `task` is the prompt the generator was given; both
+    verifiers see it.
     """
-    if ret.transport_error:
+    if ret.transport_error or ret.inadmissible:
         return Verdict(ret, SCRIPT, False, [ret.error or "transport failure"], True)
     if ret.record is None:
         # It answered, but not in the schema. Not retried: there is no
@@ -483,6 +582,14 @@ def run_gate(ret: Return, *, checkable=None, judgment=None,
         return Verdict(ret, SCRIPT, False, [ret.error or "no record in the reply"], False)
 
     errors = check_shape(ret.record, source_text=source_text)
+    claimed = ret.record.get("instance")
+    if "instance" in ret.record and not (
+            isinstance(claimed, str)
+            and claimed.split() == ret.work.instance.split()):
+        # A record about some other instance is not an answer to this one,
+        # however well its evidence holds up.
+        errors.append(f"record instance {str(claimed)[:60]!r} is not the "
+                      f"instance this work was dispatched for")
     if errors:
         return Verdict(ret, SCRIPT, False, errors, True)
 
@@ -490,13 +597,15 @@ def run_gate(ret: Return, *, checkable=None, judgment=None,
     outcome = _as_result(checkable(ret, constraints=constraints, task=task))
     if not outcome.ok:
         return Verdict(ret, CHECKABLE, False, outcome.reasons, outcome.retryable,
-                       outcome.tier, verifier_transport=outcome.transport)
+                       outcome.tier, verifier_transport=outcome.transport,
+                       unverified=outcome.unverified)
 
     judgment = judgment or NullVerifier(JUDGMENT)
     outcome = _as_result(judgment(ret, constraints=constraints, task=task))
     if not outcome.ok:
         return Verdict(ret, JUDGMENT, False, outcome.reasons, outcome.retryable,
-                       outcome.tier, verifier_transport=outcome.transport)
+                       outcome.tier, verifier_transport=outcome.transport,
+                       unverified=outcome.unverified)
 
     # Last, and only in the one admissible direction: a model that says it is
     # unsure gets escalated rather than believed. Checked AFTER the real gates
@@ -515,10 +624,13 @@ def run_gate(ret: Return, *, checkable=None, judgment=None,
 
 def escalate(verdicts: list[Verdict], run_id: str,
              path: pathlib.Path | None = None) -> int:
-    """Append twice-failed work to the human queue.
+    """Append work the gate could not settle to the human queue.
+
+    Three ways in: a quality failure on the last attempt, a deferral at the
+    top of the ladder, and work no verifier could judge (`unverified`).
 
     `path` is resolved at CALL time. A module-level default freezes it at
-    import, so a caller that redirects NEEDS_HUMAN — a test, a scratch run, a
+    import, so a caller that redirects the workspace — a test, a scratch run, a
     second workspace — writes to the real queue while believing it wrote to its
     own. That is not a test-only nuisance: this file is the one a human writes
     decisions in, and silently appending simulated failures to it is how the
@@ -530,18 +642,21 @@ def escalate(verdicts: list[Verdict], run_id: str,
     """
     # `deferred` reaches here only when the ladder ran out of rungs, which is
     # exactly the case a person has to decide.
-    path = path or NEEDS_HUMAN
+    path = path or workspace.root() / "30-queries" / "needs-human.md"
     actionable = [v for v in verdicts
-                  if v.failure_class in ("quality", "deferred")]
+                  if v.failure_class in ("quality", "deferred", "unverified")]
     if not actionable:
         return 0
 
+    workspace.ensure_file_inside(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     existing = path.read_text(encoding="utf-8") if path.exists() else ""
     lines = []
     if not existing.strip():
-        lines.append("# needs-human\n\nWork that failed the gate twice. "
-                     "Decide it, write the decision under the entry, and move on.\n")
+        lines.append("# needs-human\n\nWork the gate could not settle: failed "
+                     "twice, still unsure at the top of the ladder, or unverified "
+                     "because nothing on the ladder could judge it. Decide it, "
+                     "write the decision under the entry, and move on.\n")
     for verdict in actionable:
         work = verdict.ret.work
         lines.append(
@@ -549,7 +664,8 @@ def escalate(verdicts: list[Verdict], run_id: str,
             f"- run: `{run_id}`\n"
             f"- tier: `{work.tier}`"
             + (f" · verifier: `{verdict.verifier_tier}`" if verdict.verifier_tier else "")
-            + f"\n- failed at gate: **{verdict.stage}** after {work.attempt} attempts\n"
+            + f"\n- failed at gate: **{verdict.stage}** ({verdict.failure_class}) "
+            f"after {work.attempt} attempts\n"
             f"- reason: {verdict.reason_text}\n\n"
             f"**Decision:** _(yours)_\n"
         )

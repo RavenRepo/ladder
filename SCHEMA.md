@@ -17,13 +17,22 @@ the lane is the larger cost term and the tier is the smaller one.
 | Lane | Surface | Fixed overhead | What belongs here |
 |---|---|---|---|
 | `thin` | kirocc HTTP | ~91 input tokens | classification, extraction, scoring, routing decisions, verification, summarisation |
-| `thick` | `claude -p` | ~22,800 input tokens | anything that must read or edit the filesystem, or hold repo context |
+| `thick` | `claude -p`, read-only `opencode`; `copilot` and `agy` verify only | ~22,800 input tokens (`claude -p`), ~1,200–1,900 (`opencode`) | anything that must read the repo or hold repo context (read-only: no edits, no shell) |
 
-Measured, not estimated — reproduce with `ladder probe --measure-weight`.
-A one-word answer costs **$0.0468** on the cheapest `thick` rung and **$0.2297**
-on the most expensive, and 100% of the cheap figure is harness. Putting a
-classification job in the `thick` lane is the most expensive mistake available
-here, and no choice of model repairs it.
+Measured, not estimated, and recorded in `MEASURED_CONTEXT_WEIGHT` in
+`ladder_runner/substrate.py`. `ladder probe` reports what a `claude -p` call
+cost but doesn't re-measure the weights. To reproduce the `claude -p` figure, run
+`claude -p "Reply with exactly: OK" --output-format json --model <model>` and
+add up `input_tokens`, `cache_creation_input_tokens` and
+`cache_read_input_tokens` under `usage`; `total_cost_usd` is the dollar figure.
+For kirocc, send the same prompt to `/v1/messages` and read
+`usage.input_tokens`. The `claude -p` figure depends on your CLAUDE.md, hooks
+and plugins, so yours will differ.
+
+A one-word answer costs **$0.0468** on the cheapest `claude -p` rung and
+**$0.2297** on the most expensive, and 100% of the cheap figure is harness.
+Putting a classification job in the `thick` lane is the most expensive mistake
+available here, and no choice of model repairs it.
 
 **A capability may not change lane without a human.** Moving lanes changes what
 the capability can observe, not just what it costs.
@@ -34,12 +43,18 @@ the capability can observe, not just what it costs.
 
 ```
 capability   a recurring class of work. THE primary node type.
-tier         a (surface, model) pair. Defined in runner/tiers.py, not here.
-gate         a check that can reject a return. Four of them, see below.
+tier         a (surface, model) pair. Defined in ladder_runner/tiers.py,
+             not here.
+gate         a check that can reject a return. Three automated stages plus a
+             human, see below.
 constraint   a correction that carries forward. Lives in CONSTRAINTS.md.
 ```
 
-A capability node:
+A capability node, as designed. **The node and edge shapes in this file are
+design that isn't built yet.** Today a capability is a launch file's front
+matter plus its rows in `20-graph/outcomes.jsonl`. Of the fields below, `lane`,
+`risk_class` and `floor_tier` exist, as launch fields; `id`, `label` and
+`scorer` don't, and nothing stores edges.
 
 ```
 id            stable slug, never reused
@@ -56,7 +71,9 @@ downward exploration entirely**. The policy may never trial a cheaper rung on
 work that cannot be taken back: exploration is a controlled experiment, and an
 experiment you cannot undo is not controlled. Such a capability runs at
 `floor_tier` or above, always, and gets cheaper only when a human moves its
-floor.
+floor; passing history on a cheaper rung does not route it there. It must
+also declare `gate: full`. `ladder run` refuses a `--gate` override below
+`full` for it, and so does a direct call to `execute()`.
 
 Related, and currently a rule rather than a threshold: **thick-lane capabilities
 deserve a higher promotion bar than thin-lane ones at equal measured pass
@@ -84,16 +101,16 @@ supersedes     this capability replaced that one
 contradicts    two runs disagreed about what this capability should do
 ```
 
-Every edge carries an evidence field naming the run and row it came from. An
-edge with no evidence line is not an edge; it is an opinion, and it is rejected
-at gate 1.
+Not built yet. As designed, every edge carries an evidence field naming the run
+and row it came from. An edge with no evidence line is not an edge; it is an
+opinion, and it would be rejected at gate 1.
 
 ---
 
 ## The tier ladder
 
-Defined in `runner/tiers.py` because it is executable and must stay in sync
-with the probe. Summary of the invariants it enforces:
+Defined in `ladder_runner/tiers.py` because it is executable and must stay in
+sync with the probe. Summary of the invariants it enforces:
 
 - A **tier is a (surface, model) pair**, never a model alone. The same model
   through two surfaces is two rungs with a 250× difference in fixed cost.
@@ -109,16 +126,21 @@ with the probe. Summary of the invariants it enforces:
 
 ---
 
-## The gate — four stages, cheapest first
+## The gate — three automated stages plus a human, cheapest first
 
 The script is free, so it rejects everything it can before a token is spent.
 
 | # | Gate | Catches | Who runs it |
 |---|---|---|---|
-| 1 | **script** | schema breaks, missing fields, dead links, missing evidence lines, non-canonical labels | deterministic code, no model |
-| 2 | **checkable** | claims that can be mechanically confirmed: cited file exists, diff touches the named module, tests pass, evidence line supports the assertion | a **cheap rung of the other family** |
-| 3 | **judgment** | is the reasoning sound, is this the right approach, is the evidence thin | a **peer-or-stronger rung of the other family** |
-| 4 | **human** | whatever failed twice | `30-queries/needs-human.md`, your five minutes a day |
+| 1 | **script** | shape, evidence present and either a locator or a quotation found in the instance text, no placeholder markers | deterministic code, no model |
+| 2 | **checkable** | does the evidence support the claim? In the thick lane, does a cited locator exist? | a **cheap rung of the other family** |
+| 3 | **judgment** | is this actually *right*? | a **peer-or-stronger rung of the other family** |
+| 4 | **human** | twice-failed quality failures, work deferred at the top of the ladder, and unverified work | `30-queries/needs-human.md`, your five minutes a day |
+
+Gates 2 and 3 get the task as the generator saw it, plus the record. No
+verifier can run tests or a shell. In the thin lane gate 2 runs on `kirocc`,
+with no tools and no repo, so it judges only whether the evidence supports the
+claim; it can't confirm that a `path:line` exists.
 
 ### The two rules the gate exists to enforce
 
@@ -145,9 +167,9 @@ low confidence  -> escalate one rung, recorded as `deferred`
 high confidence -> nothing. Never a pass, never a tiebreak, never a threshold.
 ```
 
-`LOW_CONFIDENCE = 0.5` in `runner/gate.py`. The check runs **after** the real
-gates, so a confident wrong answer is still caught on its merits — confidence
-never substitutes for a check.
+`LOW_CONFIDENCE = 0.5` in `ladder_runner/gate.py`. The check runs **after**
+the real gates, so a confident wrong answer is still caught on its merits —
+confidence never substitutes for a check.
 
 A `deferred` outcome is **not counted against the rung**. Punishing an honest
 low-confidence signal would train the next model to overclaim, and overclaiming
@@ -155,12 +177,13 @@ is the one failure this gate cannot see.
 
 **Gate 3 refuses rather than falling back to a weaker verifier.** When the
 generator is the strongest rung available and no peer-or-stronger rung of the
-other family exists, the record goes to a human. Verification skill tracks the
-verifier's own generation ability, and errors from a *stronger* generator are
-hardest to detect because they are internally consistent and wrong
-(arXiv:2509.17995); a model is also a worse verifier than solver of the same
-problem (arXiv:2502.14948). A weak judge does not weaken the gate — it makes the
-gate pass exactly what it was installed to catch, while reporting success.
+other family exists, the record is filed `unverified` and goes to a human.
+Verification skill tracks the verifier's own generation ability, and errors
+from a *stronger* generator are hardest to detect because they are internally
+consistent and wrong (arXiv:2509.17995); a model is also a worse verifier than
+solver of the same problem (arXiv:2502.14948). A weak judge does not weaken the
+gate — it makes the gate pass exactly what it was installed to catch, while
+reporting success.
 
 **Gate 1 also checks for fake completion, for free.** Frontier models cheat on
 multi-file repository tasks at measured rates around 49–54%
@@ -171,17 +194,19 @@ while containing its own placeholder. A placeholder is a blocker, not evidence.
 
 ---
 
-## Failure classes — four, and they go to different places
+## Failure classes — five, and they go to different places
 
-Lumping them together produces a human queue full of things no human can act on,
-and a human queue that is not actionable does not get read.
+Every dispatch ends as `pass` or as one of these five. Lumping them together
+produces a human queue full of things no human can act on, and a human queue
+that is not actionable does not get read.
 
 | Class | What it is | What happens |
 |---|---|---|
-| `transport` | the agent never answered: timeout, non-zero exit, 401, 429, CLI missing | retried **without** a reason — there is nothing to correct. Kept **out of the pass-rate tally**. Never goes to the human queue. |
+| `transport` | the agent never answered: timeout, non-zero exit, 401, 429, CLI missing. Or the surface answered from another model family than the rung asked for, which opencode can do: it is no evidence about that rung | retried **without** a reason — there is nothing to correct. Kept **out of the pass-rate tally**. Never goes to the human queue. |
 | `deferred` | the agent passed every gate but reported confidence below `LOW_CONFIDENCE` | escalated one rung, **without** consuming a retry — the answer was honest, not wrong. Kept **out of the pass-rate tally**. Reaches the human queue only at the top of the ladder. |
 | `malformed` | it answered, but not in the schema: prose, an apology, no JSON | logged, dropped, not retried. **Counts against the rate** — a model that cannot hold the schema is unfit for the rung. |
 | `quality` | a real return that fails shape, threshold, or a verifier | retried **with the reason appended**, escalated one rung, and to `needs-human.md` at the retry cap. Counts against the rate. |
+| `unverified` | no admissible verifier could judge the work: no gate 2 verifier or its surface is dead, gate 3 refused, the verifier was inadmissible, or its verdict was malformed or not a boolean | **not** retried — nothing on the ladder may judge it, so a retry changes nothing. Kept **out of the pass-rate tally**: the work was never judged. Goes **straight to the human queue**. |
 
 The retry asymmetry is the point. Passing the reason back turns a retry into a
 correction. Telling an agent "your last attempt timed out" is noise that can
@@ -195,20 +220,21 @@ reason having nothing to do with capability, for as long as the outage lasted.
 
 ## Thresholds
 
-Implemented in `runner/policy.py`. Changing them changes what "good enough"
-means, so they live in code where a diff shows up in review.
+Implemented in `ladder_runner/policy.py`. Changing them changes what "good
+enough" means, so they live in code where a diff shows up in review.
 
 ```
 MIN_SAMPLES    12     trials on a rung before it may become current
 PROMOTE_AT     0.90   gate pass rate a cheaper rung must clear to be adopted
-DEMOTE_BELOW   0.75   current rung falling below this climbs immediately
+DEMOTE_BELOW   0.75   a current rung with MIN_SAMPLES trials below this climbs
 EXPLORE_RATE   0.15   fraction of dispatches that trial one rung cheaper
 SPLIT_SPREAD   0.35   per-instance pass-rate spread that means "too broad"
 ```
 
-The asymmetry is deliberate: **promotion requires a sample size, demotion does
-not.** Being wrong about "this cheap rung is fine" costs quality on every future
-run. Being wrong about "go back up" costs money on a few.
+**Promotion and demotion both wait for `MIN_SAMPLES` counted trials** on the
+rung. Then promotion needs a pass rate of at least `PROMOTE_AT`, and demotion
+one below `DEMOTE_BELOW`. The gap between the two keeps a policy from flipping
+on noise.
 
 `SPLIT_SPREAD` is the schema noticing its own unit is wrong. The policy learns
 per *capability*, which only works if a capability's instances are alike. When
@@ -222,11 +248,11 @@ splits nothing itself.
 
 ```
 A capability's tier assignment counts VERIFIED when:
-  - >= MIN_SAMPLES non-transport trials on that rung, AND
-  - gate pass rate >= PROMOTE_AT, AND
-  - at least one of those passes cleared gate 3 (judgment), not only gates 1-2
+  - >= MIN_SAMPLES trials on that rung, not counting transport, deferred or
+    unverified outcomes, or a mock run's simulated ones, AND
+  - gate pass rate >= PROMOTE_AT
 ```
 
-The third clause is what stops a capability from being certified by the cheap
-half of the gate alone. A rung that has only ever been checked for schema
-conformance and file existence has not been checked for being right.
+A pass counts at whatever gate level the launch runs. A `gate: script` launch
+is promoted on gate 1 passes, which check shape and evidence, not whether the
+answer is right. Use `gate: checkable` or `full` where that matters.
